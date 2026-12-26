@@ -8,7 +8,8 @@ Painéis administrativos renderizados no servidor, com recursos CRUD declarativo
 - Recursos tipados com grade, formulários de criação e edição, detalhes, exclusão confirmada e ações POST.
 - Adaptadores para Authorization, DataGrid, Form Builder, Dashboards e CSRF do Security.
 - Escopo de tenant validado por associação do principal ao tenant; a aplicação continua dona das consultas e gravações.
-- Proteção de replay por token de CSRF consumido uma vez, além da validação CSRF.
+- Proteção de replay por token de CSRF consumido uma vez, além da validação CSRF, sem bloquear sessões movimentadas.
+- Listagem com links por registro (ver, editar, excluir) filtrados pela permissão atual e ids roteados com uma única decodificação.
 - CSS externo determinístico que inclui Design System, UI, Form Builder, DataGrid, Dashboards e o layout Admin.
 - Comando opcional `make:crud` que gera um provider e um teste inicial sem sobrescrever arquivos existentes.
 - Anúncio de progresso pós-submit opcional por módulo ES same-origin; as ações essenciais continuam em formulários HTML tradicionais.

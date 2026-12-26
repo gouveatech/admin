@@ -53,6 +53,9 @@ final class AdminGridDataSource implements DataSourceInterface, RecordLookupInte
             if ($record === null) {
                 continue;
             }
+            if ($record->id !== $id) {
+                throw new AccessDeniedException('The resource repository returned a different record than requested.');
+            }
             $this->assertRecord($record);
             $records[] = [self::ID_FIELD => $record->id] + $record->values;
         }

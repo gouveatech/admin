@@ -79,6 +79,34 @@ summary:focus-visible {
   outline-offset: 3px;
 }
 
+.gt-admin-skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+  padding: 0.5rem 0.85rem;
+  background: var(--gt-admin-surface);
+  color: var(--gt-admin-text);
+  border: 2px solid var(--gt-admin-border);
+  border-radius: 0.375rem;
+  transform: translateY(-200%);
+}
+
+.gt-admin-skip-link:focus,
+.gt-admin-skip-link:focus-visible {
+  transform: none;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+.gt-admin-record-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+}
+
 .gt-admin-shell {
   min-height: 100vh;
   display: grid;

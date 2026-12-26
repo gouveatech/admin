@@ -11,6 +11,8 @@ use GouveaTech\Console\CommandInterface;
 use GouveaTech\Console\CommandRegistry;
 use GouveaTech\Console\InputInterface;
 use GouveaTech\Console\OutputInterface;
+use GouveaTech\Admin\Tests\Support\P2Fixture;
+use GouveaTech\Generators\Exception\GenerationException;
 use GouveaTech\Generators\Filesystem\ProjectWriter;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -108,9 +110,61 @@ final class CrudScaffolderTest extends TestCase
         self::assertSame(2, $command->execute($input, $output));
     }
 
+    /** P2 D8: when a later file of the batch is refused, the files and directories already written are removed. */
+    public function testInterruptedBatchLeavesNoPartialCrud(): void
+    {
+        $scaffolder = $this->scaffolder();
+        $files = $scaffolder->files(...$this->arguments());
+        // Another process creates the second target after the preview check and before the write.
+        self::assertTrue(mkdir($this->root . '/tests/Generated', 0777, true));
+        self::assertNotFalse(file_put_contents($this->root . '/tests/Generated/OrdersResourceProviderTest.php', 'kept'));
+        try {
+            $scaffolder->write($files);
+            self::fail('The interrupted batch should have been refused.');
+        } catch (GenerationException $exception) {
+            self::assertStringContainsString('no generated file was kept', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($this->root . '/app/Admin/Resources/OrdersResourceProvider.php');
+        self::assertDirectoryDoesNotExist($this->root . '/app');
+        self::assertSame('kept', file_get_contents($this->root . '/tests/Generated/OrdersResourceProviderTest.php'));
+    }
+
+    /** P2: the generated provider is not only valid PHP; it runs a list, create and detail cycle in the kernel. */
+    public function testGeneratedResourceRunsInTheAdminKernel(): void
+    {
+        $namespace = 'GtAdminP2Generated' . bin2hex(random_bytes(4));
+        $arguments = $this->arguments();
+        $arguments[1] = $namespace;
+        $arguments[7] = ['name', 'code'];
+        $scaffolder = $this->scaffolder();
+        $files = $scaffolder->files(...$arguments);
+        $scaffolder->write($files);
+        require $this->root . '/app/Admin/Resources/OrdersResourceProvider.php';
+        $provider = $namespace . '\\OrdersResourceProvider';
+        $fixture = new P2Fixture();
+        $definition = [$provider, 'definition'];
+        self::assertIsCallable($definition);
+        $resource = $definition($fixture);
+        self::assertInstanceOf(\GouveaTech\Admin\ResourceDefinition::class, $resource);
+        $kernel = $fixture->kernel(null, [], $resource);
+
+        $list = $fixture->handle($kernel, 'GET', '/admin/orders');
+        self::assertSame(200, $list->getStatusCode());
+        self::assertStringContainsString('Alpha One', (string) $list->getBody());
+        self::assertStringContainsString('href="/admin/orders/r1"', (string) $list->getBody());
+        $form = (string) $fixture->handle($kernel, 'GET', '/admin/orders/new')->getBody();
+        $created = $fixture->handle($kernel, 'POST', '/admin/orders/new', [
+            '_fb' => 'orders-create', '_token' => P2Fixture::formToken($form), '_fb_submit' => 'save', 'name' => 'Gerado', 'code' => 'G-1',
+        ]);
+        self::assertSame(303, $created->getStatusCode());
+        $detail = $fixture->handle($kernel, 'GET', $created->getHeaderLine('Location'));
+        self::assertSame(200, $detail->getStatusCode());
+        self::assertStringContainsString('Gerado', (string) $detail->getBody());
+    }
+
     private function scaffolder(): CrudScaffolder
     {
-        return new CrudScaffolder(new ProjectWriter($this->root));
+        return new CrudScaffolder(new ProjectWriter($this->root), $this->root);
     }
 
     /** @return array{string, string, string, string, string, string, string, list<string>, list<string>} */

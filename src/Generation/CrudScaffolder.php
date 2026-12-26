@@ -11,6 +11,7 @@ use GouveaTech\Console\ArgumentDefinition;
 use GouveaTech\Console\OptionDefinition;
 use GouveaTech\Console\ValueType;
 use GouveaTech\Generators\Code\GeneratedFile;
+use GouveaTech\Generators\Exception\GenerationException;
 use GouveaTech\Generators\Filesystem\ProjectWriter;
 use InvalidArgumentException;
 
@@ -28,8 +29,16 @@ final class CrudScaffolder
         'use', 'var', 'while', 'xor', 'yield',
     ];
 
-    public function __construct(private readonly ProjectWriter $writer)
+    private readonly string $projectRoot;
+
+    /** @param string $projectRoot the same root given to the ProjectWriter, used only to undo a partial batch */
+    public function __construct(private readonly ProjectWriter $writer, string $projectRoot)
     {
+        $resolved = realpath($projectRoot);
+        if ($resolved === false || !is_dir($resolved) || is_link($projectRoot)) {
+            throw new InvalidArgumentException('The CRUD project root must be an existing directory, not a symbolic link.');
+        }
+        $this->projectRoot = rtrim($resolved, DIRECTORY_SEPARATOR);
     }
 
     public static function commandDefinition(): CommandDefinition
@@ -98,12 +107,77 @@ final class CrudScaffolder
         return $files;
     }
 
-    /** @param list<GeneratedFile> $files */
+    /**
+     * Writes the batch or nothing: when a later file is refused, the files and directories this call created are
+     * removed again (only if they still hold exactly the generated content), so no partial CRUD is left behind.
+     *
+     * @param list<GeneratedFile> $files
+     */
     public function write(array $files): void
     {
-        foreach ($files as $file) {
-            $this->writer->write($file);
+        /** @var list<GeneratedFile> $written */
+        $written = [];
+        /** @var list<string> $newDirectories */
+        $newDirectories = [];
+        try {
+            foreach ($files as $file) {
+                foreach ($this->missingDirectories($file) as $directory) {
+                    $newDirectories[] = $directory;
+                }
+                $this->writer->write($file);
+                $written[] = $file;
+            }
+        } catch (\Throwable $failure) {
+            $kept = $this->undo($written, $newDirectories);
+            throw new GenerationException(
+                $kept === []
+                    ? 'CRUD generation stopped and no generated file was kept: ' . $failure->getMessage()
+                    : 'CRUD generation stopped; these files changed after being written and were kept: ' . implode(', ', $kept),
+                0,
+                $failure,
+            );
         }
+    }
+
+    /** @return list<string> absolute directories that do not exist yet, outermost first */
+    private function missingDirectories(GeneratedFile $file): array
+    {
+        $segments = explode('/', $file->relativePath);
+        array_pop($segments);
+        $missing = [];
+        $current = $this->projectRoot;
+        foreach ($segments as $segment) {
+            $current .= DIRECTORY_SEPARATOR . $segment;
+            if (!file_exists($current) && !is_link($current)) {
+                $missing[] = $current;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @param list<GeneratedFile> $written
+     * @param list<string> $newDirectories
+     * @return list<string> relative paths that could not be safely removed
+     */
+    private function undo(array $written, array $newDirectories): array
+    {
+        $kept = [];
+        foreach (array_reverse($written) as $file) {
+            $path = $this->projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $file->relativePath);
+            $hash = is_file($path) && !is_link($path) ? hash_file('sha256', $path) : false;
+            if (!is_string($hash) || !hash_equals(hash('sha256', $file->contents), $hash) || !@unlink($path)) {
+                $kept[] = $file->relativePath;
+            }
+        }
+        foreach (array_reverse(array_values(array_unique($newDirectories))) as $directory) {
+            if (is_dir($directory) && !is_link($directory)) {
+                @rmdir($directory);
+            }
+        }
+
+        return $kept;
     }
 
     /** @param array<array-key, mixed> $fields

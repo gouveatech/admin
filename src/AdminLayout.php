@@ -71,6 +71,7 @@ final class AdminLayout
             ? Element::render('span', Attributes::of(['class' => 'gt-admin-user__name']), $context->displayName)
             : Element::render('a', Attributes::of(['class' => 'gt-admin-user__name', 'href' => $context->profileUrl]), $context->displayName);
         $breadcrumbHtml = $this->breadcrumbs($breadcrumbs, $scope);
+        $skipLink = Element::render('a', Attributes::of(['href' => '#main-content'])->withClass('gt-admin-skip-link'), 'Ir para o conteúdo');
         $body = Element::render('div', Attributes::of([])->withClass('gt-admin-shell'), TrustedHtml::join(
             Element::render(
                 'aside',
@@ -93,7 +94,7 @@ final class AdminLayout
                         $panel->components?->render('header.after-user', $context) ?? TrustedHtml::fromTrustedSource(''),
                     ),
                 ),
-                Element::render('main', Attributes::of(['id' => 'main-content', 'class' => 'gt-admin-content']), TrustedHtml::join(
+                Element::render('main', Attributes::of(['id' => 'main-content', 'class' => 'gt-admin-content', 'tabindex' => '-1']), TrustedHtml::join(
                     $breadcrumbHtml,
                     $panel->components?->render('content.before', $context) ?? TrustedHtml::fromTrustedSource(''),
                     Element::render('h1', Attributes::of([])->withClass('gt-admin-page-title'), $pageTitle),
@@ -117,7 +118,7 @@ final class AdminLayout
 
         return Element::render('html', $scope->rootAttributes()->with('lang', 'pt-BR'), TrustedHtml::join(
             Element::render('head', Attributes::of([]), $head),
-            Element::render('body', Attributes::of([]), $body),
+            Element::render('body', Attributes::of([]), TrustedHtml::join($skipLink, $body)),
         ));
     }
 

@@ -19,6 +19,10 @@ Use o canal privado de segurança do repositório GitHub `gouveatech/admin`. Nã
 
 ## Responsabilidades do consumidor
 
-O consumidor deve autenticar antes de montar o kernel, fornecer providers confiáveis, limitar toda consulta e mutação ao escopo de tenant, validar regras de negócio e implementar gravações atômicas. O guard padrão exige uma sessão PHP ativa cujo handler ofereça locking compartilhado; aplicações com outro mecanismo ou sem esse locking devem injetar um `AdminPostReplayGuardInterface` cuja operação `consume()` seja atômica entre os workers. A aplicação também deve proteger a rota de assets e escolher uma política CSP adequada ao restante do produto.
+O consumidor deve autenticar antes de montar o kernel, fornecer providers confiáveis, limitar toda consulta e mutação ao escopo de tenant, validar regras de negócio e implementar gravações atômicas. O guard padrão exige uma sessão PHP ativa cujo handler ofereça locking compartilhado (o handler `files` padrão oferece; a P2 provou com dois processos PHP que o mesmo token é aceito uma única vez); aplicações com outro mecanismo ou sem esse locking devem injetar um `AdminPostReplayGuardInterface` cuja operação `consume()` seja atômica entre os workers. A aplicação também deve proteger a rota de assets e escolher uma política CSP adequada ao restante do produto.
 
 Consulte [THREAT-MODEL.md](THREAT-MODEL.md) e [guia multitenant](docs/multitenant.md). A CI mede comportamento instrumental e não representa certificação WCAG nem auditoria independente P2.
+
+## Auditoria P2
+
+A auditoria independente GT-FRAMEWORK-082 corrigiu a dupla decodificação de ids (um id codificado podia abrir, editar ou excluir outro registro), o bloqueio da sessão pelo guard de replay após 4096 POSTs e outros defeitos descritos em `docs/mission/GT-FRAMEWORK-082-ADMIN-P2.md`. Edição concorrente com leitura antiga continua responsabilidade da aplicação (`docs/resource.md`).

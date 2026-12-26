@@ -92,6 +92,9 @@ final class ResourceDefinition
             $checkedDetailFields[] = $field;
         }
         foreach ($grid->columns as $column) {
+            if (str_starts_with($column->id, 'gt-admin')) {
+                throw new InvalidArgumentException('Grid column ids starting with "gt-admin" are reserved for the Admin.');
+            }
             if (!isset($fieldSet[$column->field])) {
                 throw new InvalidArgumentException('A grid column references an undeclared resource field.');
             }

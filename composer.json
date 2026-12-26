@@ -58,6 +58,7 @@
     "browser": "php scripts/browser-check.php",
     "security-audit": "composer audit --locked",
     "minimal-runtime": "php scripts/minimal-runtime.php",
+    "consumer": "php scripts/consumer-check.php",
     "check": [
       "@validate-metadata",
       "@lint",

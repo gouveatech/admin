@@ -186,7 +186,7 @@ final class AdminKernelTest extends TestCase
         self::assertSame(303, $kernel->handle($this->request('POST', '/admin/records/new', $body))->getStatusCode());
         self::assertSame(409, $kernel->handle($this->request('POST', '/admin/records/new', $body))->getStatusCode());
         $list = (string) $kernel->handle($this->request('GET', '/admin/records'))->getBody();
-        self::assertSame(1, substr_count($list, 'Apenas uma vez'));
+        self::assertSame(1, substr_count($list, '>Apenas uma vez<'), 'The replayed POST must not create a second record.');
     }
 
     /** @param array<string, mixed> $body

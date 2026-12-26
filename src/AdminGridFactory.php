@@ -6,11 +6,18 @@ namespace GouveaTech\Admin;
 
 use GouveaTech\DataGrid\DataGrid;
 use GouveaTech\DataGrid\GridAction;
+use GouveaTech\DataGrid\GridColumn;
 use GouveaTech\DataGrid\GridDefinition;
+use GouveaTech\Ui\Html\Attributes;
+use GouveaTech\Ui\Html\Element;
+use GouveaTech\Ui\Html\TrustedHtml;
 use LogicException;
 
 final class AdminGridFactory
 {
+    /** Column id reserved for the per-record view, edit and delete links rendered by the Admin. */
+    public const RECORD_LINKS_COLUMN = 'gt-admin-record';
+
     public function __construct(private readonly AdminAuthorization $authorization)
     {
     }
@@ -60,7 +67,7 @@ final class AdminGridFactory
         $grid = new GridDefinition(
             $baseGrid->id,
             $baseGrid->title,
-            $baseGrid->columns,
+            [...$baseGrid->columns, $this->recordLinksColumn($resource, $context, $endpoint)],
             $baseGrid->filters,
             $actions,
             $baseGrid->searchFields,
@@ -72,5 +79,58 @@ final class AdminGridFactory
         );
 
         return new DataGrid($grid, $source);
+    }
+
+    /**
+     * Each row links to its detail, edit and delete-confirmation pages; a link is rendered only when the current
+     * permission allows the operation, and every route checks the permission again.
+     */
+    private function recordLinksColumn(ResourceDefinition $resource, AdminRequestContext $context, string $endpoint): GridColumn
+    {
+        $firstField = $resource->grid->columns[0]->field ?? null;
+        $tenant = $resource->scope->value === 'tenant_scoped' ? $context->authorization->tenant : null;
+        $formatter = function (mixed $value, array $row) use ($resource, $context, $endpoint, $firstField, $tenant): TrustedHtml {
+            $id = $row[AdminGridDataSource::ID_FIELD] ?? null;
+            if (!is_string($id) || !AdminRecord::isValidId($id)) {
+                return TrustedHtml::text('');
+            }
+            $name = $firstField !== null && is_scalar($row[$firstField] ?? null) ? (string) $row[$firstField] : $id;
+            $recordPath = AdminUrl::join($endpoint, rawurlencode($id));
+            $links = [];
+            foreach ([
+                [AdminOperation::VIEW, $recordPath, 'Ver'],
+                [AdminOperation::UPDATE, $recordPath . '/edit', 'Editar'],
+                [AdminOperation::DELETE, $recordPath . '/delete', 'Excluir'],
+            ] as [$operation, $href, $label]) {
+                $permission = $resource->permission($operation);
+                if ($permission === null || !$this->authorization->allowsResource($context, $resource, $permission, $id, $tenant)) {
+                    continue;
+                }
+                $links[] = Element::render('a', Attributes::of([
+                    'href' => $href,
+                    'aria-label' => $label . ' ' . strtolower($resource->singular) . ': ' . $name,
+                ])->withClass('gt-admin-record-link'), $label);
+            }
+
+            return $links === []
+                ? TrustedHtml::text('')
+                : Element::render('span', Attributes::of([])->withClass('gt-admin-record-links'), TrustedHtml::join(...$links));
+        };
+
+        return new GridColumn(
+            self::RECORD_LINKS_COLUMN,
+            'Registro',
+            AdminGridDataSource::ID_FIELD,
+            'custom',
+            'start',
+            'auto',
+            true,
+            false,
+            false,
+            false,
+            1,
+            '',
+            $formatter,
+        );
     }
 }

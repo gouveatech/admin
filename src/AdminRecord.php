@@ -19,8 +19,8 @@ final class AdminRecord
         public readonly ?TenantReference $tenant,
         array $values,
     ) {
-        if ($id === '' || strlen($id) > 128 || preg_match('/[\x00-\x1f\x7f]/', $id) === 1) {
-            throw new InvalidArgumentException('Admin record identifiers must be bounded and printable.');
+        if (!self::isValidId($id)) {
+            throw new InvalidArgumentException('Admin record identifiers must be bounded, printable and addressable as one URL segment.');
         }
         if (count($values) > 200) {
             throw new InvalidArgumentException('Admin records cannot contain more than 200 values.');
@@ -35,5 +35,15 @@ final class AdminRecord
             $checkedValues[$key] = $value;
         }
         $this->values = $checkedValues;
+    }
+
+    /**
+     * An id must fit one URL segment: bounded, printable, without path separators and distinct from the reserved
+     * "new" route and the dot segments. Any other character is percent-encoded once in Admin links.
+     */
+    public static function isValidId(string $id): bool
+    {
+        return $id !== '' && strlen($id) <= 128 && !in_array($id, ['.', '..', 'new'], true)
+            && preg_match('/[\x00-\x1f\x7f\/\\\\]/', $id) !== 1;
     }
 }

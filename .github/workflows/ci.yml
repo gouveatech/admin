@@ -93,6 +93,8 @@ jobs:
         run: composer dump-autoload --no-dev --classmap-authoritative --no-interaction
       - name: Verify runtime classes and bundled styles
         run: composer minimal-runtime
+      - name: Handle real requests in a clean runtime-only consumer (default and authoritative autoload)
+        run: php scripts/consumer-check.php
 
   code-audit:
     name: Code Audit and Git metadata

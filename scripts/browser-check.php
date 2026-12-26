@@ -134,9 +134,6 @@ try {
     }
     fwrite(STDERR, "Browser: synthetic owner login accepted.\n");
 
-    if (getenv('GT_ADMIN_BROWSER_NOJS_ONLY') === '1') {
-        $report['noJavaScript'] = runNoJavaScriptFlow($base, $runRoot);
-    } else {
     // Exact viewport measurements at every official width in both system themes.
     $matrix = [];
     foreach (['light', 'dark'] as $scheme) {
@@ -178,6 +175,8 @@ try {
     buttonContrast: buttonStyle ? ratio(buttonStyle.color, buttonStyle.backgroundColor) : null,
     labelsMissing,
     recordTable: Boolean(document.querySelector('.gt-datagrid__table')),
+    recordLinks: document.querySelectorAll('a.gt-admin-record-link').length,
+    recordLinksOutside: [...document.querySelectorAll('a.gt-admin-record-link')].filter((link) => { const r = link.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > document.documentElement.clientWidth); }).length,
     computedColorScheme: body.colorScheme
   };
 })()
@@ -191,6 +190,7 @@ JS);
             check(($measurement['scrollWidth'] ?? PHP_INT_MAX) <= ($measurement['documentClientWidth'] ?? 0), 'Horizontal overflow at ' . $scheme . ' ' . $width . ': ' . json_encode($row), $report);
             check(($measurement['stylesheets'] ?? 0) >= 1, 'Admin stylesheet did not load: ' . json_encode($row), $report);
             check(($measurement['recordTable'] ?? false) === true, 'DataGrid did not render in the browser: ' . json_encode($row), $report);
+            check(($measurement['recordLinks'] ?? 0) >= 3 && ($measurement['recordLinksOutside'] ?? 1) === 0, 'Per-record grid links were missing or outside the viewport: ' . json_encode($row), $report);
             check(($measurement['labelsMissing'] ?? 1) === 0, 'A visible form control lacks an accessible label: ' . json_encode($row), $report);
             check(is_numeric($measurement['bodyContrast'] ?? null) && $measurement['bodyContrast'] >= 4.5, 'Body text contrast was below the instrumental 4.5 ratio: ' . json_encode($row), $report);
             check(is_numeric($measurement['buttonContrast'] ?? null) && $measurement['buttonContrast'] >= 4.5, 'Button text contrast was below the instrumental 4.5 ratio: ' . json_encode($row), $report);
@@ -202,11 +202,30 @@ JS);
     $connection->call('Emulation.setEmulatedMedia', ['media' => 'screen', 'features' => [['name' => 'prefers-color-scheme', 'value' => 'light']]]);
     $events = navigate($connection, $base . '/admin/records');
     checkBrowserEvents($events, '/admin/records keyboard', $report);
-    $connection->call('Input.dispatchKeyEvent', ['type' => 'keyDown', 'key' => 'Tab', 'code' => 'Tab', 'windowsVirtualKeyCode' => 9]);
-    $connection->call('Input.dispatchKeyEvent', ['type' => 'keyUp', 'key' => 'Tab', 'code' => 'Tab', 'windowsVirtualKeyCode' => 9]);
-    $focus = browserEvaluate($connection, "(() => { const e = document.activeElement; const s = getComputedStyle(e); return {tag:e.tagName, text:(e.textContent || '').trim(), outline:s.outlineStyle, width:s.outlineWidth}; })()");
-    check(is_array($focus) && ($focus['tag'] ?? 'BODY') !== 'BODY' && ($focus['outline'] ?? '') !== 'none' && ($focus['width'] ?? '') !== '0px', 'Keyboard Tab did not reach a visibly focused control: ' . json_encode($focus), $report);
+    pressKey($connection, 'Tab', 'Tab', 9);
+    $focus = focusedElement($connection);
+    check(($focus['text'] ?? '') === 'Ir para o conteúdo' && ($focus['visibleOutline'] ?? false) === true && ($focus['onScreen'] ?? false) === true,
+        'The first Tab did not reach a visible skip link: ' . json_encode($focus), $report);
+    pressKey($connection, 'Enter', 'Enter', 13);
+    usleep(150_000);
+    $afterSkip = browserEvaluate($connection, "({hash: location.hash, active: document.activeElement?.id ?? ''})");
+    check(is_array($afterSkip) && ($afterSkip['active'] ?? '') === 'main-content', 'The skip link did not move focus to the main content: ' . json_encode($afterSkip), $report);
+    $sequence = [];
+    $reachedRecordLink = false;
+    for ($step = 0; $step < 60; $step++) {
+        pressKey($connection, 'Tab', 'Tab', 9);
+        $focused = focusedElement($connection);
+        if (($focused['tag'] ?? 'BODY') === 'BODY') {
+            break;
+        }
+        $sequence[] = $focused;
+        $reachedRecordLink = $reachedRecordLink || ($focused['recordLink'] ?? false) === true;
+        check(($focused['visibleOutline'] ?? false) === true, 'A keyboard-focused control had no visible focus indicator: ' . json_encode($focused), $report);
+    }
+    check(count($sequence) >= 10, 'Keyboard navigation reached too few controls after the skip link: ' . count($sequence), $report);
+    check($reachedRecordLink, 'Keyboard navigation did not reach the per-record grid links.', $report);
     $report['keyboardFocus'] = $focus;
+    $report['keyboardSequence'] = $sequence;
 
     // Real browser form flow, with a server-side validation failure followed by create, edit, action and delete.
     $events = navigate($connection, $base . '/admin/records/new');
@@ -272,8 +291,12 @@ JS);
     $actionBody = browserEvaluate($connection, 'document.body.innerText');
     check(is_string($actionBody) && str_contains($actionBody, 'Nórdica Atualizada') && str_contains($actionBody, 'Fechado'), 'Custom DataGrid action did not update the current tenant record.', $report);
 
-    $events = navigate($connection, $base . '/admin/records/' . $createdId);
-    checkBrowserEvents($events, '/admin/records/' . $createdId . ' delete setup', $report);
+    $events = navigate($connection, $base . '/admin/records');
+    checkBrowserEvents($events, '/admin/records grid link setup', $report);
+    clickSelector($connection, 'a.gt-admin-record-link[href="/admin/records/' . $createdId . '"]');
+    waitForNavigation($connection);
+    checkBrowserEvents($connection->takeEvents(), '/admin/records/' . $createdId . ' via grid link', $report);
+    check(currentUrl($connection) === $base . '/admin/records/' . $createdId, 'The grid record link did not open the record detail.', $report);
     clickText($connection, 'a', 'Excluir');
     waitForNavigation($connection);
     clickText($connection, 'button[type="submit"]', 'Confirmar exclusão');
@@ -299,8 +322,8 @@ JS);
     $crossTenant = browserEvaluate($connection, 'document.body.innerText');
     check(is_string($crossTenant) && str_contains($crossTenant, 'Registro não encontrado') && !str_contains($crossTenant, 'Ametista Dental'), 'Cross-tenant direct detail leaked a record in the UI.', $report);
 
-    // JavaScript-disabled rendering and native POST behavior use a fresh browser profile.
-    }
+    // JavaScript-disabled rendering and native POST behavior use a fresh browser profile; it always runs.
+    $report['noJavaScript'] = runNoJavaScriptFlow($base, $runRoot);
 } catch (Throwable $exception) {
     $report['failures'][] = $exception->getMessage();
 } finally {
@@ -452,6 +475,40 @@ function setTextInput(BrowserCdpConnection $connection, string $selector, string
     $connection->call('Input.dispatchKeyEvent', ['type' => 'keyDown', 'key' => 'a', 'code' => 'KeyA', 'modifiers' => 2, 'windowsVirtualKeyCode' => 65]);
     $connection->call('Input.dispatchKeyEvent', ['type' => 'keyUp', 'key' => 'a', 'code' => 'KeyA', 'modifiers' => 2, 'windowsVirtualKeyCode' => 65]);
     $connection->call('Input.insertText', ['text' => $text]);
+}
+
+function pressKey(BrowserCdpConnection $connection, string $key, string $code, int $virtualKey): void
+{
+    $text = $key === 'Enter' ? "\r" : null;
+    $connection->call('Input.dispatchKeyEvent', array_filter(['type' => 'keyDown', 'key' => $key, 'code' => $code, 'windowsVirtualKeyCode' => $virtualKey, 'text' => $text], static fn (mixed $value): bool => $value !== null));
+    $connection->call('Input.dispatchKeyEvent', ['type' => 'keyUp', 'key' => $key, 'code' => $code, 'windowsVirtualKeyCode' => $virtualKey]);
+}
+
+/** @return array<string, mixed> */
+function focusedElement(BrowserCdpConnection $connection): array
+{
+    $focused = browserEvaluate($connection, <<<'JS'
+(async () => {
+  // Measure what is painted: wait for the next rendered frames so focus-dependent styles are applied.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const e = document.activeElement;
+  if (!e || e === document.body) return {tag: 'BODY'};
+  const s = getComputedStyle(e);
+  const r = e.getBoundingClientRect();
+  return {
+    tag: e.tagName,
+    text: (e.textContent || e.getAttribute('aria-label') || e.getAttribute('name') || '').trim().slice(0, 60),
+    visibleOutline: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
+    onScreen: r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+    recordLink: e.classList.contains('gt-admin-record-link'),
+    rect: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), innerWidth, innerHeight, Math.round(scrollY)],
+    transform: s.transform,
+    matches: [e.matches(':focus'), e.matches(':focus-visible'), document.hasFocus()]
+  };
+})()
+JS);
+
+    return is_array($focused) ? $focused : ['tag' => 'BODY'];
 }
 
 function waitForNavigation(BrowserCdpConnection $connection): void
@@ -621,49 +678,71 @@ function runNoJavaScriptFlow(string $base, string $runRoot): array
         throw new RuntimeException('No-JavaScript Chrome did not expose its page.');
     }
     $connection = BrowserCdpConnection::open($port, $path);
+    $report = &$GLOBALS['report'];
     try {
         $connection->call('Page.enable');
         $connection->call('DOM.enable');
+        $connection->call('Network.enable');
+        $connection->call('Log.enable');
         $connection->call('Emulation.setScriptExecutionDisabled', ['value' => true]);
+        $step = static function (string $label) use ($connection, &$report): string {
+            $connection->waitForEvent('Page.loadEventFired', 20);
+            usleep(100_000);
+            checkBrowserEvents($connection->takeEvents(), 'no-JS ' . $label, $report);
+            return nativeBodyText($connection);
+        };
         $connection->call('Page.navigate', ['url' => $base . '/__demo/login']);
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $step('/__demo/login');
         nativeClick($connection, 'main form button[type="submit"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $step('login POST');
         $loginUrl = currentUrl($connection);
-        check(str_ends_with($loginUrl, '/admin'), 'Native no-JavaScript login did not redirect to the panel.', $GLOBALS['report']);
+        check(str_ends_with($loginUrl, '/admin'), 'Native no-JavaScript login did not redirect to the panel.', $report);
 
         $connection->call('Page.navigate', ['url' => $base . '/admin/records']);
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $list = $step('/admin/records');
         domNode($connection, '.gt-datagrid__table');
+        check(str_contains($list, 'Boreal Cerâmica') && !str_contains($list, 'Calcedônia'), 'No-JavaScript listing did not show only the tenant-a records.', $report);
+        nativeClick($connection, 'a.gt-admin-record-link[href="/admin/records/record-a-2"]');
+        $viewed = $step('grid record link');
+        check(str_ends_with(currentUrl($connection), '/admin/records/record-a-2') && str_contains($viewed, 'Boreal Cerâmica'), 'No-JavaScript grid link did not open the record detail.', $report);
+
+        $connection->call('Page.navigate', ['url' => $base . '/admin/records']);
+        $step('/admin/records before create');
         nativeClick($connection, 'a[href="/admin/records/new"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $step('/admin/records/new');
         nativeText($connection, 'input[name="name"]', 'Sem JavaScript');
         nativeText($connection, 'input[name="status"]', 'invalid');
         nativeClick($connection, 'main form button[type="submit"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $invalid = $step('invalid create');
         domNode($connection, '[aria-invalid="true"]');
+        check(preg_match('/Corrija (?:o problema|os problemas) abaixo/u', $invalid) === 1, 'No-JavaScript validation errors were not rendered in Portuguese: ' . substr(preg_replace('/\s+/', ' ', $invalid) ?? '', 0, 400), $report);
         nativeText($connection, 'input[name="status"]', 'open', true);
         nativeClick($connection, 'main form button[type="submit"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $created = $step('valid create');
         $detailUrl = currentUrl($connection);
         if (preg_match('#/admin/records/([a-f0-9]{16})\z#', $detailUrl, $matches) !== 1) {
-            $bodyNode = domNode($connection, 'body');
-            $bodyHtml = $connection->call('DOM.getOuterHTML', ['nodeId' => $bodyNode])['result']['outerHTML'] ?? '';
             throw new RuntimeException('Native no-JavaScript create did not redirect to a record detail page: url=' . $detailUrl
-                . '; body=' . substr(is_string($bodyHtml) ? $bodyHtml : '', 0, 1200));
+                . '; body=' . substr($created, 0, 600));
         }
+        check(str_contains($created, 'Sem JavaScript'), 'No-JavaScript create did not persist the record.', $report);
         nativeClick($connection, 'a[href$="/edit"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
-        nativeText($connection, 'input[name="name"]', 'Sem JavaScript Editado');
+        $step('edit form');
+        nativeText($connection, 'input[name="name"]', 'Sem JavaScript Editado', true);
         nativeClick($connection, 'main form button[type="submit"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $edited = $step('edit POST');
+        check(currentUrl($connection) === $detailUrl && str_contains($edited, 'Sem JavaScript Editado') && !str_contains($edited, 'Sem JavaScriptSem JavaScript'),
+            'No-JavaScript edit did not replace and persist the record name.', $report);
         nativeClick($connection, 'a[href$="/delete"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $step('delete confirmation');
         nativeClick($connection, 'main form button[type="submit"]');
-        $connection->waitForEvent('Page.loadEventFired', 20);
+        $afterDelete = $step('delete POST');
         $deletedUrl = currentUrl($connection);
-        check(str_ends_with($deletedUrl, '/admin/records'), 'Native no-JavaScript delete did not complete via its confirmation POST.', $GLOBALS['report']);
-        return ['login' => $loginUrl, 'detail' => $detailUrl, 'afterDelete' => $deletedUrl, 'dataGrid' => true, 'invalidForm' => true];
+        check(str_ends_with($deletedUrl, '/admin/records') && !str_contains($afterDelete, 'Sem JavaScript Editado'), 'Native no-JavaScript delete did not remove the record via its confirmation POST.', $report);
+        $connection->call('Page.navigate', ['url' => $detailUrl]);
+        $gone = $step('deleted record detail');
+        check(str_contains($gone, 'Registro não encontrado'), 'The record deleted without JavaScript is still reachable.', $report);
+
+        return ['login' => $loginUrl, 'detail' => $detailUrl, 'afterDelete' => $deletedUrl, 'gridLink' => true, 'invalidForm' => true, 'edited' => true, 'deleted' => true];
     } finally {
         try {
             $connection->call('Browser.close', [], 2);
@@ -696,6 +775,14 @@ function nativeText(BrowserCdpConnection $connection, string $selector, string $
         $connection->call('Input.dispatchKeyEvent', ['type' => 'keyUp', 'key' => 'a', 'code' => 'KeyA', 'modifiers' => 2, 'windowsVirtualKeyCode' => 65]);
     }
     $connection->call('Input.insertText', ['text' => $text]);
+}
+
+function nativeBodyText(BrowserCdpConnection $connection): string
+{
+    $body = domNode($connection, 'body');
+    $html = $connection->call('DOM.getOuterHTML', ['nodeId' => $body])['result']['outerHTML'] ?? '';
+
+    return is_string($html) ? html_entity_decode(strip_tags(str_replace('>', '> ', $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
 }
 
 function domNode(BrowserCdpConnection $connection, string $selector): int

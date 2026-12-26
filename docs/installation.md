@@ -18,7 +18,7 @@ Depois que uma distribuição pública estiver autorizada, a aplicação instala
 6. Servir `AdminStylesheet::contents()` em uma URL same-origin e usar essa URL como `stylesheetHref`.
 7. Se quiser o aviso progressivo de envio, servir `AdminLoadingModule::contents()` como JavaScript same-origin e configurar `progressiveScriptHref`; permita `script-src 'self'` na CSP. As telas e mutações essenciais funcionam sem esse módulo.
 
-O kernel usa `NativeSessionAdminPostReplayGuard` por padrão e precisa de sessão PHP ativa antes de processar mutações. Se o consumidor usar outro armazenamento ou workers sem locking compartilhado da sessão, injete `AdminPostReplayGuardInterface` com consumo atômico; o Admin recusa o mesmo token de CSRF depois da primeira mutação aceita.
+O kernel usa `NativeSessionAdminPostReplayGuard` por padrão, ligado ao seu `CsrfProtector`, e precisa de sessão PHP ativa antes de processar mutações; sessões abertas com `read_and_close` ou já fechadas fazem toda mutação ser recusada (409). Se o consumidor usar outro armazenamento ou workers sem locking compartilhado da sessão, injete `AdminPostReplayGuardInterface` com consumo atômico; o Admin recusa o mesmo token de CSRF depois da primeira mutação aceita.
 
 Não passe identidade ou tenant de query/form para `AdminRequestContext`. Use o principal autenticado e o tenant resolvido pelo backend.
 
@@ -29,3 +29,11 @@ Veja `examples/support/DemoKernelFactory.php` e `examples/public/index.php`. O d
 ## Dependências
 
 Authorization, Dashboards, DataGrid, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: a P1 fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
+
+## `make:crud`
+
+`CrudScaffolder` recebe o `ProjectWriter` e a mesma raiz do projeto: `new CrudScaffolder(new ProjectWriter($root), $root)`. A raiz é usada só para desfazer um lote interrompido; se o segundo arquivo for recusado, o primeiro e os diretórios criados pela chamada são removidos e nenhum CRUD parcial fica no projeto.
+
+## Consumidor limpo
+
+`composer consumer` (`scripts/consumer-check.php`) instala esta árvore num consumidor descartável com as dependências públicas estáveis e sem pacotes de desenvolvimento, e processa listagem, criação, replay e detalhe com o autoload padrão e com o autoritativo. Console e Generators precisam continuar ausentes. A prova não publica o pacote.

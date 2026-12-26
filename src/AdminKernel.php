@@ -14,6 +14,7 @@ use GouveaTech\FormBuilder\Render\FormRenderer;
 use GouveaTech\FormBuilder\Render\RenderOptions;
 use GouveaTech\FormBuilder\Submission\FormProcessor;
 use GouveaTech\FormBuilder\Submission\FormState;
+use GouveaTech\FormBuilder\Submission\ProcessOptions;
 use GouveaTech\FormBuilder\Support\Names;
 use GouveaTech\Security\Csrf\CsrfProtector;
 use GouveaTech\Ui\Html\Attributes;
@@ -32,6 +33,12 @@ use Throwable;
  */
 final class AdminKernel
 {
+    public const LOCALE = 'pt_BR';
+    private const SEARCH_SEGMENT = 'search';
+    private const NEW_SEGMENT = 'new';
+    private const MAX_SEARCH_CHARACTERS = 200;
+
+    private readonly Ui $ui;
     private readonly AdminLayout $layout;
     private readonly AdminGridFactory $grids;
     private readonly FormRenderer $forms;
@@ -48,6 +55,9 @@ final class AdminKernel
         ?AdminPostReplayGuardInterface $postReplayGuard = null,
     ) {
         foreach ($resources->all() as $resource) {
+            if (self::definitionSegments($resource->route)[0] === self::SEARCH_SEGMENT) {
+                throw new InvalidArgumentException('A resource route cannot shadow the reserved global search route.');
+            }
             $resolved = $resource->path($panel->basePath);
             foreach ($resources->all() as $other) {
                 if ($resource->id !== $other->id) {
@@ -58,36 +68,46 @@ final class AdminKernel
                 }
             }
         }
-        $resolvedUi = $ui ?? Ui::create();
-        $this->layout = new AdminLayout($resolvedUi, $authorization);
+        foreach ($panel->navigation as $group) {
+            foreach ($group->items as $item) {
+                if ($item->resourceId !== null && $resources->get($item->resourceId) === null) {
+                    throw new InvalidArgumentException('An Admin navigation item references a resource that is not registered.');
+                }
+            }
+        }
+        $this->ui = $ui ?? Ui::create();
+        $this->layout = new AdminLayout($this->ui, $authorization);
         $this->grids = new AdminGridFactory($authorization);
         $this->forms = new FormRenderer();
-        $this->postReplayGuard = $postReplayGuard ?? new NativeSessionAdminPostReplayGuard();
+        $this->postReplayGuard = $postReplayGuard ?? new NativeSessionAdminPostReplayGuard(csrf: $csrf);
     }
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
         try {
-            $path = $this->normalizedPath($request->getUri()->getPath());
-            if (!$this->isInPanel($path)) {
+            $rawPath = $request->getUri()->getPath();
+            $segments = self::requestSegments($rawPath);
+            $rest = self::withoutPrefix($segments, self::definitionSegments($this->panel->basePath));
+            if ($rest === null) {
                 return $this->response(404, 'text/plain; charset=utf-8', 'Not found');
             }
+            $path = rtrim($rawPath, '/');
             $context = $this->contexts->resolve($request);
             if ($context === null) {
                 return $this->error($path, 401, 'Autenticação necessária', 'Entre com uma conta autorizada para abrir este painel.');
             }
 
             $method = strtoupper($request->getMethod());
-            if ($path === $this->panel->basePath || $path === $this->panel->basePath . '/') {
-                return $this->dashboard($context, $path);
+            if ($rest === []) {
+                return $this->dashboard($context, $this->panel->basePath);
             }
-            if ($path === AdminUrl::join($this->panel->basePath, 'search')) {
-                return $this->search($request, $context, $path, $method);
+            if ($rest === [self::SEARCH_SEGMENT]) {
+                return $this->search($request, $context, AdminUrl::join($this->panel->basePath, self::SEARCH_SEGMENT), $method);
             }
             foreach ($this->resources->all() as $resource) {
-                $resourcePath = $resource->path($this->panel->basePath);
-                if ($path === $resourcePath || str_starts_with($path, $resourcePath . '/')) {
-                    return $this->resourceRequest($request, $context, $resource, $resourcePath, $path, $method);
+                $tail = self::withoutPrefix($rest, self::definitionSegments($resource->route));
+                if ($tail !== null) {
+                    return $this->resourceRequest($request, $context, $resource, $resource->path($this->panel->basePath), $tail, $method);
                 }
             }
 
@@ -111,7 +131,7 @@ final class AdminKernel
         } catch (Throwable) {
             return $this->error($path, 503, 'Painel temporariamente indisponível', 'Os dados do painel não puderam ser carregados.');
         }
-        $content = (new DashboardRenderer())->render($dashboard, (new Ui())->scope($this->panel->theme, null, 'gtadmindashboard'));
+        $content = (new DashboardRenderer())->render($dashboard, $this->ui->scope($this->panel->theme, null, 'gtadmindashboard'));
 
         return $this->page(200, $path, $context, 'Visão geral', $content, [['label' => 'Início', 'href' => null]]);
     }
@@ -129,7 +149,8 @@ final class AdminKernel
             return $this->error($path, 404, 'Busca indisponível', 'A busca global não está habilitada para esta conta.');
         }
         $query = $request->getQueryParams()['q'] ?? '';
-        if (!is_string($query) || strlen($query) > 200 || preg_match('/[\x00-\x1f\x7f]/', $query) === 1) {
+        // Count characters, not bytes, so the server accepts what the input's maxlength accepts; `u` refuses invalid UTF-8.
+        if (!is_string($query) || preg_match('/\A[^\x00-\x1f\x7f]{0,' . self::MAX_SEARCH_CHARACTERS . '}\z/u', $query) !== 1) {
             return $this->error($path, 400, 'Busca inválida', 'O texto da busca não é válido.');
         }
         $results = $provider->search($context, trim($query));
@@ -155,33 +176,34 @@ final class AdminKernel
         return $this->page(200, $path, $context, 'Resultados da busca', $body, [['label' => 'Início', 'href' => $this->panel->basePath], ['label' => 'Busca', 'href' => null]]);
     }
 
+    /** @param list<string> $segments decoded route segments after the resource route */
     private function resourceRequest(
         ServerRequestInterface $request,
         AdminRequestContext $context,
         ResourceDefinition $resource,
         string $resourcePath,
-        string $path,
+        array $segments,
         string $method,
     ): ResponseInterface {
-        $tail = $path === $resourcePath ? '' : substr($path, strlen($resourcePath) + 1);
-        if ($tail === '') {
+        if ($segments === []) {
             return $this->resourceIndex($request, $context, $resource, $resourcePath, $method);
         }
-        $segments = explode('/', $tail);
-        if (count($segments) === 1 && $segments[0] === 'new') {
-            return $this->createRecord($request, $context, $resource, $resourcePath, $path, $method);
+        if ($segments === [self::NEW_SEGMENT]) {
+            return $this->createRecord($request, $context, $resource, $resourcePath, AdminUrl::join($resourcePath, self::NEW_SEGMENT), $method);
         }
         if (count($segments) === 2 && in_array($segments[1], ['edit', 'delete'], true)) {
-            $id = $this->decodeId($segments[0]);
+            $id = $this->recordId($segments[0]);
+            $recordPath = self::recordPath($resourcePath, $id);
             return $segments[1] === 'edit'
-                ? $this->editRecord($request, $context, $resource, $resourcePath, $path, $id, $method)
-                : $this->deleteRecord($request, $context, $resource, $resourcePath, $path, $id, $method);
+                ? $this->editRecord($request, $context, $resource, $resourcePath, $recordPath, $id, $method)
+                : $this->deleteRecord($request, $context, $resource, $resourcePath, $recordPath, $id, $method);
         }
         if (count($segments) === 1) {
-            return $this->showRecord($context, $resource, $resourcePath, $path, $this->decodeId($segments[0]), $method);
+            $id = $this->recordId($segments[0]);
+            return $this->showRecord($context, $resource, $resourcePath, self::recordPath($resourcePath, $id), $id, $method);
         }
 
-        return $this->error($path, 404, 'Registro não encontrado', 'O registro solicitado não está disponível neste contexto.');
+        return $this->error($resourcePath, 404, 'Registro não encontrado', 'O registro solicitado não está disponível neste contexto.');
     }
 
     private function resourceIndex(
@@ -242,16 +264,17 @@ final class AdminKernel
         if (!$this->resourceAllowed($context, $resource, AdminOperation::CREATE, $resource->id)) {
             return $this->error($path, 403, 'Acesso negado', 'Sua conta não pode criar registros neste recurso.');
         }
+        $title = 'Novo ' . strtolower($resource->singular);
         if ($method === 'GET') {
-            return $this->formPage($context, $resource, $resourcePath, $path, $resource->singular, $resource->createForm, FormState::empty(), 200);
+            return $this->formPage($context, $resource, $resourcePath, $path, $title, $resource->createForm, FormState::empty(), 200);
         }
         if ($method !== 'POST') {
             return $this->methodNotAllowed($path, 'GET, POST');
         }
-        $result = (new FormProcessor($this->csrf))->process($resource->createForm, Input::fromServerRequest($request));
+        $result = (new FormProcessor($this->csrf))->process($resource->createForm, Input::fromServerRequest($request), self::processOptions());
         if (!$result->isValid()) {
             $status = $result->rejection() === null ? 422 : 400;
-            return $this->formPage($context, $resource, $resourcePath, $path, 'Novo ' . strtolower($resource->singular), $resource->createForm, $result->state(), $status);
+            return $this->formPage($context, $resource, $resourcePath, $path, $title, $resource->createForm, $result->state(), $status);
         }
         if (!$this->consumeFormPostToken($request)) {
             return $this->error($path, 409, 'Envio repetido', 'Este envio já foi processado ou não pôde ser validado. Reabra o formulário para continuar.');
@@ -261,7 +284,7 @@ final class AdminKernel
             throw new AccessDeniedException('The repository created a record outside the trusted scope.');
         }
 
-        return $this->redirect($resourcePath . '/' . rawurlencode($record->id));
+        return $this->redirect(self::recordPath($resourcePath, $record->id));
     }
 
     private function editRecord(
@@ -285,7 +308,7 @@ final class AdminKernel
                 $context,
                 $resource,
                 $resourcePath,
-                $path,
+                $path . '/edit',
                 'Editar ' . strtolower($resource->singular),
                 $resource->editForm,
                 FormState::fromData($resource->editForm, $record->values),
@@ -295,10 +318,14 @@ final class AdminKernel
         if ($method !== 'POST') {
             return $this->methodNotAllowed($path, 'GET, POST');
         }
-        $result = (new FormProcessor($this->csrf))->process($resource->editForm, Input::fromServerRequest($request));
+        $result = (new FormProcessor($this->csrf))->process(
+            $resource->editForm,
+            Input::fromServerRequest($request),
+            self::processOptions()->withInitialData($record->values),
+        );
         if (!$result->isValid()) {
             $status = $result->rejection() === null ? 422 : 400;
-            return $this->formPage($context, $resource, $resourcePath, $path, 'Editar ' . strtolower($resource->singular), $resource->editForm, $result->state(), $status);
+            return $this->formPage($context, $resource, $resourcePath, $path . '/edit', 'Editar ' . strtolower($resource->singular), $resource->editForm, $result->state(), $status);
         }
         if (!$this->consumeFormPostToken($request)) {
             return $this->error($path, 409, 'Envio repetido', 'Este envio já foi processado ou não pôde ser validado. Reabra o formulário para continuar.');
@@ -308,7 +335,7 @@ final class AdminKernel
             return $this->error($path, 404, 'Registro não encontrado', 'O registro solicitado não está disponível neste contexto.');
         }
 
-        return $this->redirect($resourcePath . '/' . rawurlencode($id));
+        return $this->redirect($path);
     }
 
     private function showRecord(
@@ -374,15 +401,15 @@ final class AdminKernel
         if ($method === 'GET') {
             $requestForm = TrustedHtml::join(
                 Element::render('p', Attributes::of([]), 'Confirme a exclusão deste registro. Esta ação não pode ser desfeita.'),
-                Element::render('form', Attributes::of(['method' => 'post', 'action' => $path]), TrustedHtml::join(
+                Element::render('form', Attributes::of(['method' => 'post', 'action' => $path . '/delete']), TrustedHtml::join(
                     Element::render('input', Attributes::of(['type' => 'hidden', 'name' => 'csrf_token', 'value' => $this->csrf->issueToken()])),
                     Element::render('input', Attributes::of(['type' => 'hidden', 'name' => 'confirmed', 'value' => '1'])),
                     Element::render('button', Attributes::of(['type' => 'submit']), 'Confirmar exclusão'),
                 )),
-                Element::render('a', Attributes::of(['href' => $resourcePath . '/' . rawurlencode($id)]), 'Cancelar'),
+                Element::render('a', Attributes::of(['href' => $path]), 'Cancelar'),
             );
 
-            return $this->page(200, $path, $context, 'Confirmar exclusão', $requestForm, [
+            return $this->page(200, $path . '/delete', $context, 'Confirmar exclusão', $requestForm, [
                 ['label' => 'Início', 'href' => $this->panel->basePath],
                 ['label' => $resource->plural, 'href' => $resourcePath],
                 ['label' => 'Confirmar exclusão', 'href' => null],
@@ -416,8 +443,8 @@ final class AdminKernel
         FormState $state,
         int $status,
     ): ResponseInterface {
-        $options = RenderOptions::defaults()->withCsrfToken($this->csrf->issueToken())->withHeadingLevel(2);
-        $content = $this->forms->render($form, (new Ui())->scope($this->panel->theme, null, 'gtadminform'), $state, $options);
+        $options = RenderOptions::defaults()->withLocale(self::LOCALE)->withCsrfToken($this->csrf->issueToken())->withHeadingLevel(2);
+        $content = $this->forms->render($form, $this->ui->scope($this->panel->theme, null, 'gtadminform'), $state, $options);
 
         return $this->page($status, $path, $context, $title, $content, [
             ['label' => 'Início', 'href' => $this->panel->basePath],
@@ -550,34 +577,76 @@ final class AdminKernel
         return $response;
     }
 
-    private function isInPanel(string $path): bool
+    private static function processOptions(): ProcessOptions
     {
-        return $path === $this->panel->basePath || $path === $this->panel->basePath . '/'
-            || str_starts_with($path, $this->panel->basePath . '/');
+        return ProcessOptions::defaults()->withLocale(self::LOCALE);
     }
 
-    private function normalizedPath(string $path): string
+    private static function recordPath(string $resourcePath, string $id): string
     {
-        if (!AdminUrl::isInternalPath($path)) {
-            throw new InvalidArgumentException('Request path is invalid.');
-        }
-        $decoded = rawurldecode($path);
-        if (!AdminUrl::isInternalPath($decoded)) {
-            throw new InvalidArgumentException('Request path is invalid.');
-        }
-
-        return rtrim($decoded, '/') === '' ? '/' : rtrim($decoded, '/');
+        return AdminUrl::join($resourcePath, rawurlencode($id));
     }
 
-    private function decodeId(string $encoded): string
+    /**
+     * Splits the raw request path and percent-decodes each segment exactly once, so an encoded record id can never
+     * be decoded a second time into a different record.
+     *
+     * @return list<string>
+     */
+    private static function requestSegments(string $rawPath): array
     {
-        $id = rawurldecode($encoded);
-        if ($id === '' || $id === '.' || $id === '..' || strlen($id) > 128
-            || preg_match('/[\x00-\x20\x7f\/\\\\]/', $id) === 1
-        ) {
+        if (!AdminUrl::isInternalPath($rawPath)) {
+            throw new InvalidArgumentException('Request path is invalid.');
+        }
+
+        return self::segments($rawPath);
+    }
+
+    /** @return list<string> */
+    private static function definitionSegments(string $path): array
+    {
+        return self::segments($path);
+    }
+
+    /** @return list<string> */
+    private static function segments(string $path): array
+    {
+        $trimmed = trim($path, '/');
+        if ($trimmed === '') {
+            return [];
+        }
+        $segments = [];
+        foreach (explode('/', $trimmed) as $segment) {
+            $decoded = rawurldecode($segment);
+            if ($decoded === '' || preg_match('/[\x00-\x1f\x7f\/\\\\]/', $decoded) === 1) {
+                throw new InvalidArgumentException('Request path is invalid.');
+            }
+            $segments[] = $decoded;
+        }
+
+        return $segments;
+    }
+
+    /**
+     * @param list<string> $segments
+     * @param list<string> $prefix
+     * @return list<string>|null
+     */
+    private static function withoutPrefix(array $segments, array $prefix): ?array
+    {
+        if (count($segments) < count($prefix) || array_slice($segments, 0, count($prefix)) !== $prefix) {
+            return null;
+        }
+
+        return array_slice($segments, count($prefix));
+    }
+
+    private function recordId(string $decoded): string
+    {
+        if (!AdminRecord::isValidId($decoded)) {
             throw new InvalidArgumentException('Record id is invalid.');
         }
 
-        return $id;
+        return $decoded;
     }
 }

@@ -21,7 +21,7 @@ O pacote não define schema nem ORM. O repositório deve filtrar `page`, contage
 
 No escopo tenant, `AdminAuthorization` exige `TenantMembershipProviderInterface`, um tenant confiável e associação positiva. Contexto ausente, membership falso ou exceção falham fechado. Recursos globais usam escopo global, sem tenant implícito.
 
-`NativeSessionAdminPostReplayGuard` registra um hash do token validado por até 24 horas e limita o armazenamento por sessão. Para impedir corrida entre workers, o handler da sessão precisa oferecer locking compartilhado; aplicações sem esse recurso devem injetar um `AdminPostReplayGuardInterface` com consumo atômico. Tokens CSRF inválidos e formulários com erros não são consumidos, para permitir correção do formulário.
+`NativeSessionAdminPostReplayGuard` registra o token validado e consumido por até 24 horas. O kernel o cria com o próprio `CsrfProtector`: um token que o protector já não aceita (expirado ou removido do armazenamento limitado) não pode ser reapresentado e é esquecido, então o conjunto retido fica do tamanho do armazenamento CSRF e uma sessão movimentada não é bloqueada. Sem protector, o guard retém até 4096 tokens e, cheio, recusa novos POSTs (falha fechada). Para impedir corrida entre workers, o handler da sessão precisa oferecer locking compartilhado; aplicações sem esse recurso devem injetar um `AdminPostReplayGuardInterface` com consumo atômico. Tokens CSRF inválidos e formulários com erros não são consumidos, para permitir correção do formulário.
 
 ## CSS e CSP
 
@@ -36,3 +36,9 @@ Composição por providers e interfaces permite substituir dashboard, busca, res
 ## Compatibilidade
 
 A superfície pública pretendida está em `src/`. Integrações adicionais com Core, MVC, DataLayer, Multitenant, Assets ou UI Live não são impostas onde a P1 não precisa delas. Não há estado global de autorização mutável no pacote.
+
+## Rotas e identificadores
+
+O kernel divide o caminho bruto da requisição em segmentos e decodifica cada segmento uma única vez; todo link e redirect do Admin codifica o id com `rawurlencode`. Assim um id como `a%41` nunca é lido como `aA`. `AdminRecord::isValidId()` define o contrato do id: até 128 bytes, sem caracteres de controle, sem `/` ou `\`, diferente de `.`, `..` e `new` (segmento reservado da criação). A rota `search` logo abaixo da base do painel é reservada para a busca global, e o kernel recusa recurso que a sombreie ou item de navegação que aponte para recurso não registrado.
+
+A listagem acrescenta a coluna reservada `gt-admin-record` com links "Ver", "Editar" e "Excluir" por registro; cada link só aparece quando a permissão atual permite a operação, e a rota confere a permissão de novo. Ids de coluna iniciados por `gt-admin` são reservados.

@@ -1,0 +1,218 @@
+name: Published package regression
+
+# Runs the audited test suite and browser harness of tag v0.1.0 against gouveatech/admin 0.1.0 as distributed by
+# Packagist (vendor/), never against the repository sources, plus a functional proof in a runtime-only consumer.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: v0.1.0
+  RELEASE_SHA: 83862388e714a06715fab0723c2203701d36a10e
+
+jobs:
+  published-suite:
+    name: Packagist 0.1.0 on PHP ${{ matrix.php }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - name: Check out the release tag and its test suite
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          path: release
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, pdo, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - name: Install gouveatech/admin 0.1.0 from Packagist
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consumer
+          cp -R release/tests consumer/tests
+          cp release/phpunit.xml.dist consumer/
+          cat > consumer/composer.json <<'JSON'
+          {
+            "name": "gouveatech/admin-published-regression",
+            "description": "Runs the v0.1.0 test suite against the package installed from Packagist.",
+            "license": "MIT",
+            "type": "project",
+            "require": {"gouveatech/admin": "0.1.0"},
+            "require-dev": {
+              "ext-dom": "*",
+              "ext-pdo_sqlite": "*",
+              "gouveatech/console": "^0.1.1",
+              "gouveatech/generators": "^0.1.0",
+              "nyholm/psr7": "^1.8",
+              "phpunit/phpunit": "^10.5"
+            },
+            "autoload-dev": {"psr-4": {"GouveaTech\\Admin\\Tests\\": "tests/", "GouveaTech\\Admin\\Demo\\": "examples/support/"}},
+            "minimum-stability": "stable",
+            "prefer-stable": true,
+            "config": {"preferred-install": "dist", "allow-plugins": {}}
+          }
+          JSON
+          cd consumer
+          composer update --no-interaction --no-progress --prefer-dist
+          composer validate --strict
+          composer audit --locked
+          # The tests use the synthetic demo support classes: take them from the distributed package.
+          cp -R vendor/gouveatech/admin/examples examples
+          composer dump-autoload
+      - name: Verify the installed package is the release tag, file by file
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C release cat-file -t "refs/tags/${RELEASE_TAG}")" = tag
+          test "$(git -C release rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" = "$RELEASE_SHA"
+          cd consumer
+          php -r '$l = json_decode(file_get_contents("composer.lock"), true); foreach ($l["packages"] as $p) { if ($p["name"] === "gouveatech/admin") { echo $p["version"], " ", $p["source"]["reference"], " ", $p["dist"]["reference"], PHP_EOL; exit($p["version"] === "v0.1.0" && $p["source"]["reference"] === getenv("RELEASE_SHA") && $p["dist"]["reference"] === getenv("RELEASE_SHA") ? 0 : 1); } } exit(1);'
+          mkdir ../archive
+          git -C ../release archive --format=tar "$RELEASE_SHA" | tar -x -C ../archive
+          diff -r ../archive vendor/gouveatech/admin
+          test ! -e vendor/gouveatech/admin/tests && test ! -e vendor/gouveatech/admin/.github && test ! -e vendor/gouveatech/admin/scripts
+          find vendor/gouveatech/admin -type f | wc -l
+      - name: Run the release suite against the published package
+        shell: bash
+        run: cd consumer && vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-warning --fail-on-risky --log-junit junit-psr4.xml
+      - name: Run it again with an authoritative classmap
+        shell: bash
+        run: cd consumer && composer dump-autoload --classmap-authoritative && vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-warning --fail-on-risky --log-junit junit-classmap.xml
+      - name: Preserve the execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-suite-${{ matrix.os }}-php${{ matrix.php }}
+          path: |
+            consumer/composer.lock
+            consumer/junit-*.xml
+          if-no-files-found: warn
+
+  published-browser:
+    name: Packagist 0.1.0 in real Chrome / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out the release browser harness
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          path: release
+          persist-credentials: false
+      - uses: browser-actions/setup-chrome@v2
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: dom, pdo, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - name: Install gouveatech/admin 0.1.0 from Packagist
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consumer
+          cp -R release/scripts consumer/scripts
+          cat > consumer/composer.json <<'JSON'
+          {
+            "name": "gouveatech/admin-published-browser",
+            "description": "Runs the v0.1.0 browser checks against the package installed from Packagist.",
+            "license": "MIT",
+            "type": "project",
+            "require": {"gouveatech/admin": "0.1.0", "nyholm/psr7": "^1.8", "ext-pdo_sqlite": "*"},
+            "autoload": {"psr-4": {"GouveaTech\\Admin\\Demo\\": "examples/support/"}},
+            "minimum-stability": "stable",
+            "prefer-stable": true,
+            "config": {"preferred-install": "dist", "allow-plugins": {}}
+          }
+          JSON
+          cd consumer
+          composer update --no-interaction --no-progress --prefer-dist
+          composer audit --locked
+          # The harness serves examples/ next to scripts/: use the distributed copy, never the repository.
+          cp -R vendor/gouveatech/admin/examples examples
+          diff -r ../release/examples examples
+          composer dump-autoload
+      - name: Check layout, themes, keyboard, strict CSP, CRUD and the no-JavaScript flow
+        shell: bash
+        run: cd consumer && php scripts/browser-check.php | tee browser.json
+      - name: Preserve the execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-browser-${{ matrix.os }}
+          path: consumer/browser.json
+          if-no-files-found: warn
+
+  published-consumer:
+    name: Packagist 0.1.0 runtime-only consumer / ${{ matrix.os }} / PHP ${{ matrix.php }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.1', '8.5']
+    steps:
+      - name: Check out the functional proof (kept outside the release tag)
+        uses: actions/checkout@v4
+        with:
+          path: proof
+          sparse-checkout: .github/published
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+      - name: Install only gouveatech/admin 0.1.0 and its runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consumer
+          cat > consumer/composer.json <<'JSON'
+          {
+            "name": "gouveatech/admin-published-consumer",
+            "description": "Uses gouveatech/admin 0.1.0 from Packagist without optional or development packages.",
+            "license": "MIT",
+            "type": "project",
+            "require": {"gouveatech/admin": "0.1.0", "nyholm/psr7": "^1.8"},
+            "minimum-stability": "stable",
+            "prefer-stable": true,
+            "config": {"preferred-install": "dist", "allow-plugins": {}}
+          }
+          JSON
+          cd consumer
+          composer update --no-interaction --no-progress --prefer-dist
+          composer validate --strict
+          composer audit --locked
+          composer show --name-only --no-ansi | tee installed.txt
+          ! grep -Eq 'gouveatech/(console|generators|ui-live)|phpunit|phpstan' installed.txt
+      - name: Panel, DataGrid, Form Builder, CRUD, authorization, replay and tenant isolation (standard and authoritative autoload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd consumer
+          php ../proof/.github/published/public-consumer.php
+          composer dump-autoload --classmap-authoritative
+          php ../proof/.github/published/public-consumer.php

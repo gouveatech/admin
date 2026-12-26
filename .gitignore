@@ -2,3 +2,5 @@
 /coverage/
 .phpunit.cache/
 /.phpstan-cache/
+/examples/.runtime/
+/build/

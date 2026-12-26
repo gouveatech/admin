@@ -1,13 +1,24 @@
-# Security policy
+# Segurança
 
-## Supported versions
+## Reporte responsável
 
-No version of `gouveatech/admin` has been released yet, so no version is supported.
+Use o canal privado de segurança do repositório GitHub `gouveatech/admin`. Não inclua credenciais, tokens, dados de clientes ou dumps em issues públicas.
 
-## Reporting
+## Controles da P1
 
-Report vulnerabilities privately through the repository's security advisories:
-https://github.com/gouveatech/admin/security/advisories/new
+- Caminhos, rotas, nomes e configurações são tipados e validados; redirects aceitam apenas caminhos internos.
+- A identidade vem de `AdminContextResolverInterface`; dados submetidos não escolhem principal, permissões nem tenant.
+- Admin reaplica Authorization no servidor. Ocultar um item não protege uma rota.
+- O escopo tenant precisa de associação confirmada. Exceção, membership ausente ou autorização indisponível negam acesso.
+- Forms e ações mutáveis usam POST e CSRF. Exclusão exige confirmação separada e não é executada por GET.
+- Após validar o CSRF, cada POST mutável consome o token uma vez. Reenvios são recusados com `409`; formulários inválidos mantêm o token para permitir correção.
+- Campos enviados passam pelo Form Builder; o repositório recebe `ValidatedData`, não o corpo arbitrário do navegador.
+- Renderização de texto e atributos usa UI. Componentes customizados que retornam `TrustedHtml` pertencem ao código confiável do consumidor.
+- Mensagens de falha não expõem exceções internas. CSS e documentos usam política CSP compatível com recursos externos. O módulo opcional de progresso é same-origin, externo e pode ser desativado sem afetar os fluxos essenciais.
+- `make:crud` rejeita identificadores e caminhos inseguros; ProjectWriter protege escrita fora do projeto, symlinks e sobrescrita.
 
-Do not open public issues for security problems. Include a minimal reproduction with synthetic data and the
-impact you observed.
+## Responsabilidades do consumidor
+
+O consumidor deve autenticar antes de montar o kernel, fornecer providers confiáveis, limitar toda consulta e mutação ao escopo de tenant, validar regras de negócio e implementar gravações atômicas. O guard padrão exige uma sessão PHP ativa cujo handler ofereça locking compartilhado; aplicações com outro mecanismo ou sem esse locking devem injetar um `AdminPostReplayGuardInterface` cuja operação `consume()` seja atômica entre os workers. A aplicação também deve proteger a rota de assets e escolher uma política CSP adequada ao restante do produto.
+
+Consulte [THREAT-MODEL.md](THREAT-MODEL.md) e [guia multitenant](docs/multitenant.md). A CI mede comportamento instrumental e não representa certificação WCAG nem auditoria independente P2.

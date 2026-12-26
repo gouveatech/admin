@@ -6,7 +6,7 @@ Painéis administrativos renderizados no servidor, com recursos CRUD declarativo
 
 - Shell com navegação autorizada, cabeçalho, identidade, breadcrumbs, busca e dashboard.
 - Recursos tipados com grade, formulários de criação e edição, detalhes, exclusão confirmada e ações POST.
-- Adaptadores para Authorization, DataGrid, Form Builder, Dashboards e CSRF do Security.
+- Adaptadores para Authorization, DataGrid, Form Builder, Dashboards e CSRF do Security; o locale pertence a cada definição de grid.
 - Escopo de tenant validado por associação do principal ao tenant; a aplicação continua dona das consultas e gravações.
 - Proteção de replay por token de CSRF consumido uma vez, além da validação CSRF, sem bloquear sessões movimentadas.
 - Listagem com links por registro (ver, editar, excluir) filtrados pela permissão atual e ids roteados com uma única decodificação.
@@ -55,6 +55,6 @@ composer consumer
 
 Admin não define autenticação, permissões, modelo de dados, regras de negócio, tenancy ou armazenamento. O consumidor fornece esses contratos e deve aplicar escopo de tenant nas consultas e mutações. UI Live não é dependência. Admin não declara certificação WCAG; as verificações de navegador são instrumentais.
 
-Limitações conhecidas da 0.1.0: os textos internos do DataGrid 0.1.0 são fixos em inglês; controle de edição concorrente e transações são responsabilidade da aplicação; o guard nativo de replay exige session handler com locking compartilhado.
+O snapshot de desenvolvimento desta missão requer DataGrid `^0.1.1`, com textos internos em `en-US` ou `pt-BR` e confirmação destrutiva padrão localizada por grid. A versão Admin `0.1.0` já publicada continua ligada ao contrato de DataGrid que foi distribuído com ela até uma release futura do Admin. Controle de edição concorrente e transações são responsabilidade da aplicação; o guard nativo de replay exige session handler com locking compartilhado.
 
 Veja [arquitetura](ARCHITECTURE.md), [segurança](SECURITY.md), [threat model](THREAT-MODEL.md) e [CHANGELOG](CHANGELOG.md).

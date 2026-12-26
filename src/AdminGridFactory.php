@@ -60,7 +60,7 @@ final class AdminGridFactory
                 $handler,
                 $definition->bulk,
                 $definition->destructive,
-                $definition->confirmationLabel,
+                $definition->confirmationLabelOverride(),
                 $visible,
             );
         }
@@ -76,6 +76,7 @@ final class AdminGridFactory
             $baseGrid->defaultPageSize,
             $baseGrid->maxPage,
             $baseGrid->maxSearchLength,
+            $baseGrid->locale,
         );
 
         return new DataGrid($grid, $source);

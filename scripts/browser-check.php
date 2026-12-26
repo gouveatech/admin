@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/BrowserCdpConnection.php';
 
-const ADMIN_BROWSER_WIDTHS = [1920, 1440, 1366, 1280, 1024, 768, 390];
+const ADMIN_BROWSER_WIDTHS = [1920, 1440, 1366, 1280, 1024, 768, 390, 320];
 
 $root = dirname(__DIR__);
 $runtimeRoot = $root . DIRECTORY_SEPARATOR . 'examples' . DIRECTORY_SEPARATOR . '.runtime';
@@ -137,7 +137,7 @@ try {
     // Exact viewport measurements at every official width in both system themes.
     $matrix = [];
     foreach (['light', 'dark'] as $scheme) {
-        foreach (array_merge(ADMIN_BROWSER_WIDTHS, [320]) as $width) {
+        foreach (ADMIN_BROWSER_WIDTHS as $width) {
             $connection->call('Emulation.setDeviceMetricsOverride', [
                 'width' => $width,
                 'height' => 900,
@@ -177,6 +177,8 @@ try {
     recordTable: Boolean(document.querySelector('.gt-datagrid__table')),
     recordLinks: document.querySelectorAll('a.gt-admin-record-link').length,
     recordLinksOutside: [...document.querySelectorAll('a.gt-admin-record-link')].filter((link) => { const r = link.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > document.documentElement.clientWidth); }).length,
+    searchLabel: document.querySelector('[id^="gtg-search-"]')?.getAttribute('aria-label') ?? '',
+    defaultConfirmation: document.documentElement.outerHTML.includes('Confirm this action'),
     computedColorScheme: body.colorScheme
   };
 })()
@@ -190,10 +192,34 @@ JS);
             check(($measurement['scrollWidth'] ?? PHP_INT_MAX) <= ($measurement['documentClientWidth'] ?? 0), 'Horizontal overflow at ' . $scheme . ' ' . $width . ': ' . json_encode($row), $report);
             check(($measurement['stylesheets'] ?? 0) >= 1, 'Admin stylesheet did not load: ' . json_encode($row), $report);
             check(($measurement['recordTable'] ?? false) === true, 'DataGrid did not render in the browser: ' . json_encode($row), $report);
+            check(($measurement['searchLabel'] ?? null) === 'Search Registros', 'Legacy grid locale changed in Chrome: ' . json_encode($row), $report);
+            check(($measurement['defaultConfirmation'] ?? false) === true, 'Legacy grid default confirmation was not rendered in Chrome: ' . json_encode($row), $report);
             check(($measurement['recordLinks'] ?? 0) >= 3 && ($measurement['recordLinksOutside'] ?? 1) === 0, 'Per-record grid links were missing or outside the viewport: ' . json_encode($row), $report);
             check(($measurement['labelsMissing'] ?? 1) === 0, 'A visible form control lacks an accessible label: ' . json_encode($row), $report);
             check(is_numeric($measurement['bodyContrast'] ?? null) && $measurement['bodyContrast'] >= 4.5, 'Body text contrast was below the instrumental 4.5 ratio: ' . json_encode($row), $report);
             check(is_numeric($measurement['buttonContrast'] ?? null) && $measurement['buttonContrast'] >= 4.5, 'Button text contrast was below the instrumental 4.5 ratio: ' . json_encode($row), $report);
+
+            foreach ([
+                '/admin/records-en' => ['Search Records in English', 'Confirm this action', null],
+                '/admin/records-pt' => ['Buscar Registros em português', 'Confirmar esta ação', 'Confirmar somente este registro'],
+            ] as $localePath => [$searchLabel, $defaultConfirmation, $customConfirmation]) {
+                $localeEvents = navigate($connection, $base . $localePath);
+                checkBrowserEvents($localeEvents, $localePath . ' ' . $scheme . ' ' . $width, $report);
+                $localeMarkup = browserEvaluate($connection, <<<'JS'
+(() => ({
+  searchLabel: document.querySelector('[id^="gtg-search-"]')?.getAttribute('aria-label') ?? '',
+  markup: document.documentElement.outerHTML
+}))()
+JS);
+                check(is_array($localeMarkup) && ($localeMarkup['searchLabel'] ?? null) === $searchLabel,
+                    'Grid search labels did not follow the definition locale in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width, $report);
+                check(is_array($localeMarkup) && str_contains((string) ($localeMarkup['markup'] ?? ''), $defaultConfirmation),
+                    'Grid default confirmation did not follow the definition locale in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width, $report);
+                if ($customConfirmation !== null) {
+                    check(is_array($localeMarkup) && str_contains((string) ($localeMarkup['markup'] ?? ''), $customConfirmation),
+                        'Explicit custom confirmation was changed in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width, $report);
+                }
+            }
         }
     }
     $report['responsiveMatrix'] = $matrix;
@@ -440,7 +466,7 @@ function navigate(BrowserCdpConnection $connection, string $url): array
 function clickSelector(BrowserCdpConnection $connection, string $selector): void
 {
     $selectorLiteral = (string) json_encode($selector, JSON_THROW_ON_ERROR);
-    $point = browserEvaluate($connection, "(() => { const e=document.querySelector({$selectorLiteral}); if(!e || e.disabled) return null; const r=e.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; })()");
+    $point = browserEvaluate($connection, "(() => { const e=document.querySelector({$selectorLiteral}); if(!e || e.disabled) return null; e.scrollIntoView({block:'center',inline:'center'}); const r=e.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; })()");
     if (!is_array($point) || !is_numeric($point[0] ?? null) || !is_numeric($point[1] ?? null)) {
         throw new RuntimeException('Browser could not locate an enabled control: ' . $selector);
     }

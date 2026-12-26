@@ -32,7 +32,13 @@ Veja `examples/support/DemoKernelFactory.php` e `examples/public/index.php`. O d
 
 ## Dependências
 
-Authorization, Dashboards, DataGrid, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: o pacote fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
+Authorization, Dashboards, DataGrid `^0.1.1`, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime no snapshot de desenvolvimento desta missão. A versão Admin `0.1.0` publicada ainda declara o requisito que acompanhou sua release; P1 não publica uma nova versão Admin. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: o pacote fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
+
+## Locale do DataGrid
+
+O Admin preserva o locale já escolhido em cada `GridDefinition`. Configure `en-US` ou `pt-BR` no `GridBuilder`; definições sem locale mantêm o padrão `en-US` do DataGrid. O locale é propriedade da definição do grid: valores enviados por query ou formulário não trocam o idioma. Labels de colunas, filtros, recursos, formulários e ações continuam sendo conteúdo fornecido pela aplicação.
+
+Quando `ResourceActionDefinition` destrutiva é criada sem `confirmationLabel`, o DataGrid 0.1.1 renderiza a confirmação padrão no locale daquela grade. Um `confirmationLabel` informado explicitamente é preservado exatamente como foi fornecido, inclusive se for igual ao texto inglês legado.
 
 ## `make:crud`
 

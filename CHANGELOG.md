@@ -1,5 +1,13 @@
 # Changelog
 
+## Não publicado — GT-FRAMEWORK-087-ADMIN-I18N-P1
+
+- Atualiza o requisito de runtime DataGrid para `^0.1.1`.
+- Preserva o locale de cada `GridDefinition` ao criar a grade integrada; `en-US`, `pt-BR` e grids legados sem locale podem coexistir no mesmo painel.
+- Encaminha a confirmação destrutiva padrão como valor ausente para que o DataGrid escolha o texto conforme o locale do grid. Valores explicitamente fornecidos continuam literais.
+- Acrescenta regressões de locale, adulteração de query/POST, ações confirmadas individual e em lote, isolamento de tenant e prova de consumidor com dependências públicas.
+- A versão Admin `0.1.0` publicada não é alterada por esta etapa P1.
+
 ## 0.1.0 — 2026-12-26
 
 Primeira versão estável. Reúne a implementação P1 (GT-FRAMEWORK-081) e as correções da auditoria independente P2 (GT-FRAMEWORK-082, aprovada no commit `18f4b4020e97fe68b0737d8f81b66801e8c3f13d`). O pacote distribuído exclui testes, scripts de desenvolvimento, CI e relatórios de missão (`export-ignore`).

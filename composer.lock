@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "056f468e590497cc6d2a58820dac65de",
+    "content-hash": "5d8a5841849f27b79844f2a1070e63a7",
     "packages": [
         {
             "name": "gouveatech/assets",
@@ -314,16 +314,16 @@
         },
         {
             "name": "gouveatech/datagrid",
-            "version": "v0.1.0",
+            "version": "v0.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/gouveatech/datagrid.git",
-                "reference": "6b04c58d3ab9ff3504600ba89229078b6471cf9e"
+                "reference": "a0c00ea7a14210ca157b71f8dff27c4309f7a483"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/gouveatech/datagrid/zipball/6b04c58d3ab9ff3504600ba89229078b6471cf9e",
-                "reference": "6b04c58d3ab9ff3504600ba89229078b6471cf9e",
+                "url": "https://api.github.com/repos/gouveatech/datagrid/zipball/a0c00ea7a14210ca157b71f8dff27c4309f7a483",
+                "reference": "a0c00ea7a14210ca157b71f8dff27c4309f7a483",
                 "shasum": ""
             },
             "require": {
@@ -335,6 +335,7 @@
                 "ext-dom": "*",
                 "ext-pdo": "*",
                 "gouveatech/authorization": "^0.1.0",
+                "gouveatech/i18n": "0.1.0",
                 "gouveatech/money": "^0.1.0",
                 "gouveatech/multitenant": "^0.1.0",
                 "gouveatech/security": "^0.1.0",
@@ -344,6 +345,7 @@
             },
             "suggest": {
                 "gouveatech/authorization": "Use an application authorization adapter to revalidate each row for every action.",
+                "gouveatech/i18n": "Override built-in grid labels for the grid's exact locale through an I18n CatalogLoaderInterface; DataGrid renders en-US and pt-BR without it.",
                 "gouveatech/money": "Format exact Money values through a custom CellFormatterInterface.",
                 "gouveatech/multitenant": "Scope the DataLayer query factory and record lookup to the active tenant.",
                 "gouveatech/security": "Use the built-in SecurityCsrfVerifier adapter with CsrfProtector.",
@@ -380,7 +382,7 @@
                 "security": "https://github.com/gouveatech/datagrid/security/policy",
                 "source": "https://github.com/gouveatech/datagrid"
             },
-            "time": "2026-12-24T16:50:17+00:00"
+            "time": "2026-12-26T20:48:15+00:00"
         },
         {
             "name": "gouveatech/datalayer",

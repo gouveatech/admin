@@ -11,6 +11,10 @@ use InvalidArgumentException;
 /** A permission-checked POST action for one record or a bounded selection. */
 final class ResourceActionDefinition
 {
+    public readonly string $confirmationLabel;
+
+    private readonly bool $usesDefaultConfirmationLabel;
+
     /**
      * @param Closure(AdminRequestContext, AdminRecord|list<AdminRecord>): mixed $handler
      */
@@ -21,12 +25,24 @@ final class ResourceActionDefinition
         public readonly Closure $handler,
         public readonly bool $bulk = false,
         public readonly bool $destructive = false,
-        public readonly string $confirmationLabel = 'Confirm this action',
+        ?string $confirmationLabel = null,
     ) {
+        $this->usesDefaultConfirmationLabel = $confirmationLabel === null;
+        $this->confirmationLabel = $confirmationLabel ?? 'Confirm this action';
         if (!preg_match('/\A[a-z][a-z0-9_-]{0,63}\z/D', $id) || trim($label) === '' || strlen($label) > 120
-            || trim($confirmationLabel) === '' || strlen($confirmationLabel) > 160
+            || trim($this->confirmationLabel) === '' || strlen($this->confirmationLabel) > 160
         ) {
             throw new InvalidArgumentException('Admin resource action metadata is invalid.');
         }
+    }
+
+    public function usesDefaultConfirmationLabel(): bool
+    {
+        return $this->usesDefaultConfirmationLabel;
+    }
+
+    public function confirmationLabelOverride(): ?string
+    {
+        return $this->usesDefaultConfirmationLabel ? null : $this->confirmationLabel;
     }
 }

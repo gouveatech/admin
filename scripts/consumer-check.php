@@ -54,9 +54,11 @@ try {
     composer(['update', '--no-dev', '--no-interaction', '--no-progress', '--prefer-dist'], $app);
     $lock = json_decode((string) file_get_contents($app . DIRECTORY_SEPARATOR . 'composer.lock'), true);
     $installed = [];
+    $lockedPackages = [];
     foreach (is_array($lock) && is_array($lock['packages'] ?? null) ? $lock['packages'] : [] as $entry) {
         if (is_array($entry) && is_string($entry['name'] ?? null) && is_string($entry['version'] ?? null)) {
             $installed[$entry['name']] = $entry['version'];
+            $lockedPackages[$entry['name']] = $entry;
         }
     }
     foreach ($installed as $name => $version) {
@@ -69,12 +71,22 @@ try {
             throw new RuntimeException('The runtime consumer installed an optional or development package: ' . $forbidden);
         }
     }
+    $dataGrid = $lockedPackages['gouveatech/datagrid'] ?? null;
+    $publishedDataGridReference = 'a0c00ea7a14210ca157b71f8dff27c4309f7a483';
+    if (($installed['gouveatech/datagrid'] ?? null) !== 'v0.1.1'
+        || !is_array($dataGrid)
+        || ($dataGrid['source']['reference'] ?? null) !== $publishedDataGridReference
+        || ($dataGrid['dist']['reference'] ?? null) !== $publishedDataGridReference
+    ) {
+        throw new RuntimeException('The clean consumer did not resolve DataGrid 0.1.1 from the approved public source and dist reference.');
+    }
     $default = run([PHP_BINARY, 'consumer.php'], $app);
     composer(['dump-autoload', '--classmap-authoritative', '--no-interaction'], $app);
     $authoritative = run([PHP_BINARY, 'consumer.php'], $app);
     fwrite(STDOUT, json_encode([
         'packages' => count($installed),
         'gouveatech' => array_filter($installed, static fn (string $name): bool => str_starts_with($name, 'gouveatech/'), ARRAY_FILTER_USE_KEY),
+        'datagridReferences' => ['source' => $dataGrid['source']['reference'], 'dist' => $dataGrid['dist']['reference']],
         'defaultAutoload' => json_decode($default, true),
         'authoritativeAutoload' => json_decode($authoritative, true),
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
@@ -152,6 +164,7 @@ use GouveaTech\Admin\AdminKernel;
 use GouveaTech\Admin\AdminPanelDefinition;
 use GouveaTech\Admin\AdminRecord;
 use GouveaTech\Admin\AdminRequestContext;
+use GouveaTech\Admin\ResourceActionDefinition;
 use GouveaTech\Admin\ResourceDefinition;
 use GouveaTech\Admin\ResourcePage;
 use GouveaTech\Admin\ResourceRegistry;
@@ -252,15 +265,31 @@ foreach (['index', 'view', 'create', 'update', 'delete'] as $operation) {
     $permissions[$operation] = new PermissionName('items.' . $operation);
 }
 $name = Field::text('name')->label('Nome')->required()->maxLength(60);
-$resource = new ResourceDefinition('items', 'Item', 'Itens', '/items', ['name'], ['name'],
-    (new GridBuilder('items', 'Itens'))->column('name', 'Nome', 'name')->build(),
-    Form::post('items-create')->add($name)->submit('save', 'Criar')->build(),
-    Form::post('items-edit')->add($name)->submit('save', 'Salvar')->build(),
-    $permissions, $app);
+$makeResource = static function (string $id, string $singular, string $plural, string $route, ?string $locale) use ($permissions, $name, $app): ResourceDefinition {
+    $grid = (new GridBuilder($id, $plural))->column('name', 'Nome', 'name')->searchable('name');
+    if ($locale !== null) {
+        $grid->locale($locale);
+    }
+    $handler = static function (AdminRequestContext $context, AdminRecord|array $records): bool {
+        return true;
+    };
+    $defaultAction = new ResourceActionDefinition('archive', 'Arquivar', new PermissionName('items.delete'), $handler, destructive: true);
+    $customAction = new ResourceActionDefinition('archive-custom', 'Arquivar próprio', new PermissionName('items.delete'), $handler, destructive: true, confirmationLabel: 'Confirmar apenas este item');
+
+    return new ResourceDefinition($id, $singular, $plural, $route, ['name'], ['name'], $grid->build(),
+        Form::post($id . '-create')->add($name)->submit('save', 'Criar')->build(),
+        Form::post($id . '-edit')->add($name)->submit('save', 'Salvar')->build(),
+        $permissions, $app, actions: [$defaultAction, $customAction]);
+};
+$resources = [
+    $makeResource('items', 'Item', 'Itens', '/items', null),
+    $makeResource('items-en', 'Item', 'Items English', '/items-en', 'en-US'),
+    $makeResource('items-pt', 'Item', 'Itens em português', '/items-pt', 'pt-BR'),
+];
 $csrf = new CsrfProtector(new NativeSessionCsrfTokenStore('consumer_csrf'));
 $kernel = new AdminKernel(
     new AdminPanelDefinition('Consumidor', 'Consumidor', '/admin', ThemeMode::Auto, [], new PermissionName('admin.dashboard')),
-    new ResourceRegistry([$resource]),
+    new ResourceRegistry($resources),
     $app,
     new AdminAuthorization(new AuthorizationManager($app, $app, AuthorizationTenantMode::STRICT_MULTITENANT, $app), $app),
     $csrf,
@@ -268,6 +297,8 @@ $kernel = new AdminKernel(
 );
 $request = static fn (string $method, string $path, array $body = []): ServerRequestInterface => (new Psr17Factory())->createServerRequest($method, 'http://127.0.0.1' . $path)->withParsedBody($body);
 $list = $kernel->handle($request('GET', '/admin/items'));
+$english = $kernel->handle($request('GET', '/admin/items-en'));
+$portuguese = $kernel->handle($request('GET', '/admin/items-pt'));
 $form = (string) $kernel->handle($request('GET', '/admin/items/new'))->getBody();
 preg_match('/name="_token" value="([A-Za-z0-9_-]{43})"/', $form, $token) === 1 || $fail('No form token.');
 $body = ['_fb' => 'items-create', '_token' => $token[1], '_fb_submit' => 'save', 'name' => 'Criado no consumidor'];
@@ -279,6 +310,11 @@ $result = [
     'create' => $created->getStatusCode(),
     'replay' => $replay->getStatusCode(),
     'detail' => $detail->getStatusCode(),
+    'legacyLocale' => str_contains((string) $list->getBody(), 'aria-label="Search Itens"'),
+    'englishLocale' => str_contains((string) $english->getBody(), 'aria-label="Search Items English"'),
+    'portugueseLocale' => str_contains((string) $portuguese->getBody(), 'aria-label="Buscar Itens em português"'),
+    'localizedDefaultConfirmation' => str_contains((string) $portuguese->getBody(), 'Confirmar esta ação'),
+    'explicitCustomConfirmation' => str_contains((string) $portuguese->getBody(), 'Confirmar apenas este item'),
     'records' => count($app->rows),
     'stylesheetBytes' => strlen(GouveaTech\Admin\AdminStylesheet::contents()),
 ];
@@ -289,6 +325,8 @@ foreach (glob($sessions . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
 rmdir($sessions);
 if ($result['list'] !== 200 || !str_contains((string) $list->getBody(), 'Consumidor sintético') || $result['create'] !== 303
     || $result['replay'] !== 409 || $result['detail'] !== 200 || $result['records'] !== 2 || $result['stylesheetBytes'] < 1000
+    || !$result['legacyLocale'] || !$result['englishLocale'] || !$result['portugueseLocale']
+    || !$result['localizedDefaultConfirmation'] || !$result['explicitCustomConfirmation']
 ) {
     $fail('Unexpected consumer result: ' . json_encode($result));
 }

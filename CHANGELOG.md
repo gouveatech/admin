@@ -8,6 +8,13 @@
 - Acrescenta regressões de locale, adulteração de query/POST, ações confirmadas individual e em lote, isolamento de tenant e prova de consumidor com dependências públicas.
 - A versão Admin `0.1.0` publicada não é alterada por esta etapa P1.
 
+### Auditoria P2 (GT-FRAMEWORK-088)
+
+- Nenhuma alteração de runtime: a integração de locale e de confirmação da P1 foi confirmada sem defeito material.
+- Acrescenta sondagens independentes: preservação de todos os argumentos de `GridDefinition` por reflexão, Fibers intercalados com locales diferentes, contrato público de `ResourceActionDefinition` e limites em bytes, e status idênticos e exatos em pt-BR, en-US e locale omitido para CSRF ausente, inválido ou repetido, id de outro tenant, id inexistente, confirmação ausente, lote forjado, ação desconhecida, permissão negada e GET.
+- O consumidor Composer isolado passa a provar também a confirmação destrutiva, a rejeição de CSRF, o isolamento entre tenants e a negação de permissão nos três modos de locale.
+- O teste em Chrome passa a medir transbordamento horizontal, rótulos e posição das confirmações nas grades en-US e pt-BR em todas as larguras e temas, e executa uma ação destrutiva pt-BR real: bloqueada pelo navegador sem a confirmação localizada e aplicada somente ao registro escolhido depois dela.
+
 ## 0.1.0 — 2026-12-26
 
 Primeira versão estável. Reúne a implementação P1 (GT-FRAMEWORK-081) e as correções da auditoria independente P2 (GT-FRAMEWORK-082, aprovada no commit `18f4b4020e97fe68b0737d8f81b66801e8c3f13d`). O pacote distribuído exclui testes, scripts de desenvolvimento, CI e relatórios de missão (`export-ignore`).

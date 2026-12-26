@@ -193,25 +193,41 @@ use Psr\Http\Message\ServerRequestInterface;
 
 final class ConsumerApp implements ResourceRepositoryInterface, AdminContextResolverInterface, PermissionAssignmentProviderInterface, RoleAssignmentProviderInterface, TenantMembershipProviderInterface
 {
-    /** @var array<string, array<string, string>> */
-    public array $rows = ['c1' => ['name' => 'Consumidor sintético']];
+    /** @var array<string, string> synthetic record id => name, tenant alpha */
+    public array $rows = ['c1' => 'Consumidor sintético'];
+    /** @var array<string, string> synthetic record id => name, tenant beta (never visible to the alpha administrator) */
+    public array $betaRows = ['b1' => 'Beta isolado'];
+    /** @var array<string, string> record id => status */
+    public array $status = ['c1' => 'open', 'b1' => 'open'];
+    public bool $granted = true;
     public function page(ResourceDefinition $resource, AdminRequestContext $context, GridQuery $query): ResourcePage
     {
         $records = [];
-        foreach ($this->rows as $id => $values) {
-            $records[] = new AdminRecord($id, new TenantReference('text', 'alpha'), $values);
+        foreach ($this->rowsOf($context) as $id => $name) {
+            $records[] = new AdminRecord($id, new TenantReference('text', $this->tenantOf($context)), ['name' => $name]);
         }
         return new ResourcePage($records, count($records), $query->state->page, $query->state->perPage);
     }
     public function find(ResourceDefinition $resource, AdminRequestContext $context, string $id): ?AdminRecord
     {
-        return isset($this->rows[$id]) ? new AdminRecord($id, new TenantReference('text', 'alpha'), $this->rows[$id]) : null;
+        $rows = $this->rowsOf($context);
+        return isset($rows[$id]) ? new AdminRecord($id, new TenantReference('text', $this->tenantOf($context)), ['name' => $rows[$id]]) : null;
     }
     public function create(ResourceDefinition $resource, AdminRequestContext $context, ValidatedData $data): AdminRecord
     {
         $id = 'c' . (count($this->rows) + 1);
-        $this->rows[$id] = ['name' => (string) $data->string('name')];
-        return new AdminRecord($id, new TenantReference('text', 'alpha'), $this->rows[$id]);
+        $this->rows[$id] = (string) $data->string('name');
+        $this->status[$id] = 'open';
+        return new AdminRecord($id, new TenantReference('text', 'alpha'), ['name' => $this->rows[$id]]);
+    }
+    /** @return array<string, string> */
+    private function rowsOf(AdminRequestContext $context): array
+    {
+        return $this->tenantOf($context) === 'alpha' ? $this->rows : $this->betaRows;
+    }
+    private function tenantOf(AdminRequestContext $context): string
+    {
+        return $context->authorization->tenant?->value ?? throw new LogicException('The consumer context has no tenant.');
     }
     public function update(ResourceDefinition $resource, AdminRequestContext $context, string $id, ValidatedData $data): ?AdminRecord
     {
@@ -227,7 +243,7 @@ final class ConsumerApp implements ResourceRepositoryInterface, AdminContextReso
     }
     public function directVotesFor(AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
     {
-        return [AuthorizationVote::GRANT];
+        return $this->granted ? [AuthorizationVote::GRANT] : [];
     }
     public function roleVotesFor(RoleName $role, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
     {
@@ -270,7 +286,13 @@ $makeResource = static function (string $id, string $singular, string $plural, s
     if ($locale !== null) {
         $grid->locale($locale);
     }
-    $handler = static function (AdminRequestContext $context, AdminRecord|array $records): bool {
+    $handler = static function (AdminRequestContext $context, AdminRecord|array $records) use ($app): bool {
+        foreach ($records instanceof AdminRecord ? [$records] : $records as $record) {
+            if (!$record instanceof AdminRecord || $record->tenant->value !== 'alpha' || !isset($app->rows[$record->id])) {
+                return false;
+            }
+            $app->status[$record->id] = 'archived';
+        }
         return true;
     };
     $defaultAction = new ResourceActionDefinition('archive', 'Arquivar', new PermissionName('items.delete'), $handler, destructive: true);
@@ -305,6 +327,41 @@ $body = ['_fb' => 'items-create', '_token' => $token[1], '_fb_submit' => 'save',
 $created = $kernel->handle($request('POST', '/admin/items/new', $body));
 $replay = $kernel->handle($request('POST', '/admin/items/new', $body));
 $detail = $kernel->handle($request('GET', $created->getHeaderLine('Location')));
+$gridToken = static function (string $path) use ($kernel, $request, $fail): string {
+    $html = (string) $kernel->handle($request('GET', $path))->getBody();
+    preg_match('/name="csrf_token" value="([A-Za-z0-9_-]{20,})"/', $html, $match) === 1 || $fail('No grid token on ' . $path . '.');
+    return $match[1];
+};
+$action = static function (string $grid, array $fields, ?string $token) use ($kernel, $request): int {
+    $body = ['gtg_' . $grid . '_action' => 'archive', 'gtg_' . $grid . '_record_id' => 'c1', ...$fields];
+    if ($token !== null) {
+        $body['csrf_token'] = $token;
+    }
+    return $kernel->handle($request('POST', '/admin/' . $grid, $body))->getStatusCode();
+};
+$security = [];
+foreach (['items', 'items-en', 'items-pt'] as $grid) {
+    $confirmed = ['gtg_' . $grid . '_confirmed' => '1'];
+    $security[$grid] = [
+        'missingCsrf' => $action($grid, $confirmed, null),
+        'invalidCsrf' => $action($grid, $confirmed, str_repeat('A', 43)),
+        'unconfirmed' => $action($grid, [], $gridToken('/admin/' . $grid)),
+        'crossTenant' => $kernel->handle($request('POST', '/admin/' . $grid, [
+            'csrf_token' => $gridToken('/admin/' . $grid),
+            'gtg_' . $grid . '_action' => 'archive',
+            'gtg_' . $grid . '_record_id' => 'b1',
+            ...$confirmed,
+        ]))->getStatusCode(),
+        'untouched' => $app->status === ['c1' => 'open', 'b1' => 'open', 'c2' => 'open'],
+        'betaHidden' => !str_contains((string) $kernel->handle($request('GET', '/admin/' . $grid))->getBody(), 'Beta isolado'),
+    ];
+}
+$confirmedArchive = $action('items-pt', ['gtg_items-pt_confirmed' => '1'], $gridToken('/admin/items-pt'));
+$archivedOnlyAlpha = $app->status === ['c1' => 'archived', 'b1' => 'open', 'c2' => 'open'];
+$app->granted = false;
+$deniedList = $kernel->handle($request('GET', '/admin/items-pt'))->getStatusCode();
+$deniedAction = $action('items-pt', ['gtg_items-pt_confirmed' => '1'], $csrf->issueToken());
+$app->granted = true;
 $result = [
     'list' => $list->getStatusCode(),
     'create' => $created->getStatusCode(),
@@ -316,6 +373,12 @@ $result = [
     'localizedDefaultConfirmation' => str_contains((string) $portuguese->getBody(), 'Confirmar esta ação'),
     'explicitCustomConfirmation' => str_contains((string) $portuguese->getBody(), 'Confirmar apenas este item'),
     'records' => count($app->rows),
+    'security' => $security,
+    'confirmedArchive' => $confirmedArchive,
+    'archivedOnlyAlpha' => $archivedOnlyAlpha,
+    'deniedList' => $deniedList,
+    'deniedAction' => $deniedAction,
+    'unchangedAfterDenial' => $app->status === ['c1' => 'archived', 'b1' => 'open', 'c2' => 'open'],
     'stylesheetBytes' => strlen(GouveaTech\Admin\AdminStylesheet::contents()),
 ];
 session_destroy();
@@ -327,6 +390,11 @@ if ($result['list'] !== 200 || !str_contains((string) $list->getBody(), 'Consumi
     || $result['replay'] !== 409 || $result['detail'] !== 200 || $result['records'] !== 2 || $result['stylesheetBytes'] < 1000
     || !$result['legacyLocale'] || !$result['englishLocale'] || !$result['portugueseLocale']
     || !$result['localizedDefaultConfirmation'] || !$result['explicitCustomConfirmation']
+    || $result['confirmedArchive'] !== 303 || !$result['archivedOnlyAlpha']
+    || $result['deniedList'] !== 403 || $result['deniedAction'] !== 403 || !$result['unchangedAfterDenial']
+    || array_values(array_unique(array_map('json_encode', $result['security']))) !== [json_encode([
+        'missingCsrf' => 400, 'invalidCsrf' => 400, 'unconfirmed' => 400, 'crossTenant' => 400, 'untouched' => true, 'betaHidden' => true,
+    ])]
 ) {
     $fail('Unexpected consumer result: ' . json_encode($result));
 }

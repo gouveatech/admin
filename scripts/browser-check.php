@@ -206,10 +206,24 @@ JS);
                 $localeEvents = navigate($connection, $base . $localePath);
                 checkBrowserEvents($localeEvents, $localePath . ' ' . $scheme . ' ' . $width, $report);
                 $localeMarkup = browserEvaluate($connection, <<<'JS'
-(() => ({
-  searchLabel: document.querySelector('[id^="gtg-search-"]')?.getAttribute('aria-label') ?? '',
-  markup: document.documentElement.outerHTML
-}))()
+(() => {
+  const clientWidth = document.documentElement.clientWidth;
+  const outside = (element) => { const r = element.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.right > clientWidth); };
+  const confirmations = [...document.querySelectorAll('input[type="checkbox"][required]')]
+    .map((box) => document.querySelector('label[for="' + box.id + '"]'));
+  return {
+    searchLabel: document.querySelector('[id^="gtg-search-"]')?.getAttribute('aria-label') ?? '',
+    markup: document.documentElement.outerHTML,
+    clientWidth,
+    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+    labelsMissing: [...document.querySelectorAll('input:not([type="hidden"]), select, textarea')]
+      .filter((field) => !field.labels?.length && !field.getAttribute('aria-label')).length,
+    confirmations: confirmations.length,
+    confirmationsUnlabelled: confirmations.filter((label) => !label || label.textContent.trim() === '').length,
+    confirmationsOutside: confirmations.filter((label) => label && outside(label)).length,
+    recordLinksOutside: [...document.querySelectorAll('a.gt-admin-record-link')].filter(outside).length,
+  };
+})()
 JS);
                 check(is_array($localeMarkup) && ($localeMarkup['searchLabel'] ?? null) === $searchLabel,
                     'Grid search labels did not follow the definition locale in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width, $report);
@@ -219,6 +233,13 @@ JS);
                     check(is_array($localeMarkup) && str_contains((string) ($localeMarkup['markup'] ?? ''), $customConfirmation),
                         'Explicit custom confirmation was changed in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width, $report);
                 }
+                $localeLayout = is_array($localeMarkup) ? array_diff_key($localeMarkup, ['markup' => true]) : null;
+                check(is_array($localeLayout) && ($localeLayout['scrollWidth'] ?? PHP_INT_MAX) <= ($localeLayout['clientWidth'] ?? 0),
+                    'Localized grid overflowed horizontally in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width . ' ' . json_encode($localeLayout), $report);
+                check(is_array($localeLayout) && ($localeLayout['labelsMissing'] ?? 1) === 0 && ($localeLayout['confirmations'] ?? 0) > 0
+                    && ($localeLayout['confirmationsUnlabelled'] ?? 1) === 0 && ($localeLayout['confirmationsOutside'] ?? 1) === 0
+                    && ($localeLayout['recordLinksOutside'] ?? 1) === 0,
+                    'Localized grid controls were unlabelled or outside the viewport in Chrome: ' . $localePath . ' ' . $scheme . ' ' . $width . ' ' . json_encode($localeLayout), $report);
             }
         }
     }
@@ -331,6 +352,58 @@ JS);
     $deleteUrl = currentUrl($connection);
     $deleteBody = browserEvaluate($connection, 'document.body.innerText');
     check(str_ends_with($deleteUrl, '/admin/records') && is_string($deleteBody) && !str_contains($deleteBody, 'Nórdica Atualizada'), 'POST confirmation did not delete the browser-created record.', $report);
+
+    // A destructive pt-BR row action is held by the browser until its localized confirmation is checked; a real click
+    // on the label and on the button then archives exactly the chosen tenant record.
+    $statusOf = static function (string $id) use ($database): ?string {
+        $statement = (new PDO('sqlite:' . $database))->prepare('SELECT status FROM demo_records WHERE id = :id');
+        $statement->execute([':id' => $id]);
+        $status = $statement->fetchColumn();
+        return is_string($status) ? $status : null;
+    };
+    $events = navigate($connection, $base . '/admin/records-pt');
+    checkBrowserEvents($events, '/admin/records-pt destructive action', $report);
+    $candidates = browserEvaluate($connection, <<<'JS'
+(() => [...document.querySelectorAll('form.gt-datagrid__row-action')]
+  .filter((form) => form.querySelector('input[name="gtg_records-pt_action"]')?.value === 'archive')
+  .map((form) => {
+    const box = form.querySelector('input[type="checkbox"][required]');
+    const label = box ? document.querySelector('label[for="' + box.id + '"]') : null;
+    return {
+      id: form.querySelector('input[name="gtg_records-pt_record_id"]')?.value ?? '',
+      checkbox: box?.id ?? '',
+      label: label?.textContent ?? '',
+      validBeforeConfirmation: form.checkValidity(),
+    };
+  }))()
+JS);
+    $target = null;
+    foreach (is_array($candidates) ? $candidates : [] as $candidate) {
+        if (is_array($candidate) && is_string($candidate['id'] ?? null) && $statusOf($candidate['id']) === 'open') {
+            $target = $candidate;
+            break;
+        }
+    }
+    $targetId = is_array($target) && is_string($target['id'] ?? null) ? $target['id'] : '';
+    $targetBox = is_array($target) && is_string($target['checkbox'] ?? null) ? $target['checkbox'] : '';
+    check($targetId !== '' && $targetBox !== '' && ($target['label'] ?? null) === 'Confirmar esta ação' && ($target['validBeforeConfirmation'] ?? true) === false,
+        'The pt-BR destructive action did not require its localized confirmation in Chrome: ' . json_encode($target), $report);
+    if ($targetId !== '' && $targetBox !== '') {
+        $targetForm = 'form.gt-datagrid__row-action:has(input[name="gtg_records-pt_action"][value="archive"]):has(input[name="gtg_records-pt_record_id"][value="' . $targetId . '"])';
+        clickSelector($connection, $targetForm . ' button[type="submit"]');
+        usleep(600_000);
+        check(currentUrl($connection) === $base . '/admin/records-pt' && $statusOf($targetId) === 'open',
+            'Chrome submitted the pt-BR destructive action without its confirmation.', $report);
+        clickSelector($connection, 'label[for="' . $targetBox . '"]');
+        $checked = browserEvaluate($connection, '(() => document.getElementById(' . json_encode($targetBox, JSON_THROW_ON_ERROR) . ')?.checked === true)()');
+        check($checked === true, 'Clicking the localized confirmation label did not check its box in Chrome.', $report);
+        clickSelector($connection, $targetForm . ' button[type="submit"]');
+        waitForNavigation($connection);
+        checkBrowserEvents($connection->takeEvents(), '/admin/records-pt confirmed destructive action', $report);
+        check(currentUrl($connection) === $base . '/admin/records-pt' && $statusOf($targetId) === 'closed',
+            'The confirmed pt-BR destructive action did not archive its record in Chrome.', $report);
+        $report['localizedDestructiveAction'] = ['record' => $targetId, 'label' => $target['label'] ?? null, 'blockedUntilConfirmed' => true, 'status' => $statusOf($targetId)];
+    }
 
     // Reset browser cookies and prove the second synthetic tenant cannot list or open tenant A records.
     $connection->call('Network.clearBrowserCookies');

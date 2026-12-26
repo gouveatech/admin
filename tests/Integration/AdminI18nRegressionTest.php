@@ -146,6 +146,18 @@ final class AdminI18nRegressionTest extends TestCase
         $ownerHtml = (string) $ownerKernel->handle($this->request('GET', '/admin/records'))->getBody();
         self::assertStringContainsString('Ametista Dental', $ownerHtml);
         self::assertStringContainsString('Aberto', $ownerHtml, 'The denied cross-tenant action must not mutate tenant alpha.');
+
+        $ownerPost = $ownerKernel->handle($this->request('POST', '/admin/records-pt', [
+            'csrf_token' => $this->csrf->issueToken(),
+            'gtg_records-pt_action' => 'archive',
+            'gtg_records-pt_record_id' => 'record-a-1',
+            'gtg_records-pt_confirmed' => '1',
+            'locale' => 'en-US',
+        ], ['locale' => 'en-US']));
+        self::assertSame(303, $ownerPost->getStatusCode());
+        self::assertSame('closed', $this->statusOf('record-a-1'));
+        $postTamperedLocale = (string) $ownerKernel->handle($this->request('GET', '/admin/records-pt', [], ['locale' => 'en-US']))->getBody();
+        self::assertStringContainsString('Buscar Registros em português', $postTamperedLocale);
     }
 
     public function testConfirmedIndividualAndBulkActionsMutateOnlyAfterValidConfirmation(): void

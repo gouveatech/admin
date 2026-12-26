@@ -6,3 +6,15 @@
 *.json text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
+
+# Development-only files stay out of the Composer dist (git archive).
+/tests export-ignore
+/scripts export-ignore
+/.github export-ignore
+/docs/mission export-ignore
+/docs/ai export-ignore
+/phpunit.xml.dist export-ignore
+/phpstan.neon.dist export-ignore
+/composer.lock export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

@@ -25,10 +25,10 @@ O resolver da aplicação fornece principal e tenant confiáveis. Authorization 
 - Busca e grade que tentam revelar registros fora do contexto.
 - Traversal, symlink, sobrescrita e namespace malicioso em `make:crud`.
 
-## Mitigações e evidências P1
+## Mitigações e evidências
 
 Authorization fail-closed e membership explícito; queries e contagens do demo SQLite com tenant obrigatório; teste de tentativas cruzadas por listagem, busca, URL, formulário e ação; POST/CSRF e consumo atômico do token antes da mutação; validação de configuração; escaping da UI; ProjectWriter sem overwrite; testes unitários, integração e Chrome real em dois tenants sintéticos.
 
 ## Risco residual
 
-Admin não pode tornar seguro um repositório consumidor que ignore o contexto ou execute mutações antes de aplicar o filtro. O guard nativo requer sessão PHP ativa com locking compartilhado entre workers; outro backend deve fornecer consumo atômico e compartilhado. CSRF de uso único não é controle de concorrência otimista: perda de atualização entre dois administradores é tratada pela aplicação com versão no registro. Ids são decodificados uma vez por segmento, o que fecha a confusão entre ids codificados e decodificados. Autorização de negócio mais fina, rate limits, logs de auditoria e controles de deployment pertencem à aplicação. P2 deve revisar os limites e regressões de forma independente.
+Admin não pode tornar seguro um repositório consumidor que ignore o contexto ou execute mutações antes de aplicar o filtro. O guard nativo requer sessão PHP ativa com locking compartilhado entre workers; outro backend deve fornecer consumo atômico e compartilhado. CSRF de uso único não é controle de concorrência otimista: perda de atualização entre dois administradores é tratada pela aplicação com versão no registro. Ids são decodificados uma vez por segmento, o que fecha a confusão entre ids codificados e decodificados. Autorização de negócio mais fina, rate limits, logs de auditoria e controles de deployment pertencem à aplicação. A auditoria independente GT-FRAMEWORK-082 revisou esses limites e acrescentou as regressões correspondentes.

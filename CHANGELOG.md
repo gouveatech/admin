@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — GT-FRAMEWORK-082 Admin P2 (auditoria independente)
+## 0.1.0 — 2026-12-26
+
+Primeira versão estável. Reúne a implementação P1 (GT-FRAMEWORK-081) e as correções da auditoria independente P2 (GT-FRAMEWORK-082, aprovada no commit `18f4b4020e97fe68b0737d8f81b66801e8c3f13d`). O pacote distribuído exclui testes, scripts de desenvolvimento, CI e relatórios de missão (`export-ignore`).
+
+Limitações conhecidas: textos internos do DataGrid 0.1.0 fixos em inglês; edição concorrente e transações a cargo da aplicação; o guard nativo de replay exige locking de sessão; verificações de acessibilidade instrumentais, sem certificação WCAG.
+
+### Auditoria P2 (GT-FRAMEWORK-082)
 
 - Corrige a dupla decodificação de ids: cada segmento é decodificado uma vez, links usam `rawurlencode` e `AdminRecord::isValidId()` define o contrato do id.
 - Acrescenta à listagem links por registro para ver, editar e excluir, filtrados por permissão.
@@ -12,10 +18,9 @@
 - `make:crud` desfaz o lote interrompido (`CrudScaffolder` passa a receber a raiz do projeto).
 - O navegador real executa sempre o fluxo sem JavaScript, com asserções; nova prova de consumidor limpo (`composer consumer`).
 
-## Unreleased — GT-FRAMEWORK-081 Admin P1
+### Implementação P1 (GT-FRAMEWORK-081)
 
 - Implementa shell PHP-first, recurso CRUD declarativo, autorização por operação e tenant, CSRF, integração com DataGrid/Form Builder/Dashboards e CSS externo.
 - Adiciona demonstração isolada com SQLite e contas sintéticas.
 - Adiciona `make:crud` determinístico e ejetável por Console/Generators.
 - Adiciona testes, navegador Chrome real e matriz CI PHP 8.1–8.5 em Ubuntu e Windows.
-- Sem tag, GitHub Release ou publicação Packagist nesta fase.

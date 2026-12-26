@@ -35,7 +35,7 @@ Composição por providers e interfaces permite substituir dashboard, busca, res
 
 ## Compatibilidade
 
-A superfície pública pretendida está em `src/`. Integrações adicionais com Core, MVC, DataLayer, Multitenant, Assets ou UI Live não são impostas onde a P1 não precisa delas. Não há estado global de autorização mutável no pacote.
+A superfície pública pretendida está em `src/`. Integrações adicionais com Core, MVC, DataLayer, Multitenant, Assets ou UI Live não são impostas onde o Admin não precisa delas. Não há estado global de autorização mutável no pacote.
 
 ## Rotas e identificadores
 

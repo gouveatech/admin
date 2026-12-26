@@ -37,7 +37,7 @@ Configure permissões reais da aplicação; os nomes acima são apenas exemplos 
 
 Os ids devolvidos pelo repositório seguem `AdminRecord::isValidId()`: até 128 bytes, sem caracteres de controle, `/` ou `\`, e diferentes de `.`, `..` e `new`. Qualquer outro caractere (espaço, `%`, `&`, aspas, acentos) funciona, porque o Admin codifica o id uma vez nos links e o decodifica uma vez na rota.
 
-Campos de form, coluna, busca, filtro e detalhes precisam existir em `fields`. Admin recusa rotas conflitantes, campos não declarados, forms que não fazem POST, permissões sem tipo e ações duplicadas. Consulte `src/ResourceDefinition.php` e `src/ResourceRepositoryInterface.php` como contratos P1.
+Campos de form, coluna, busca, filtro e detalhes precisam existir em `fields`. Admin recusa rotas conflitantes, campos não declarados, forms que não fazem POST, permissões sem tipo e ações duplicadas. Consulte `src/ResourceDefinition.php` e `src/ResourceRepositoryInterface.php` como contratos públicos.
 
 ## Listagem, formulários e concorrência
 

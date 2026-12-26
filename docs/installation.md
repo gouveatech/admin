@@ -2,13 +2,17 @@
 
 ## Estado do pacote
 
-`gouveatech/admin` está em P1 e ainda não foi publicado. Não execute `composer require gouveatech/admin` como prova de instalação pública; a publicação depende da auditoria P2 e das fases posteriores.
+Versão estável atual: `0.1.0`, publicada no Packagist.
 
-Requisitos previstos: PHP `>=8.1 <8.6`, pacotes de runtime de `composer.json`, extensão PDO apenas para o exemplo SQLite e Composer 2 para instalar dependências.
+```text
+composer require gouveatech/admin:^0.1
+```
+
+Requisitos: PHP `>=8.1 <8.6`, pacotes de runtime de `composer.json`, extensão PDO apenas para o exemplo SQLite e Composer 2 para instalar dependências.
 
 ## Registrar no router
 
-Depois que uma distribuição pública estiver autorizada, a aplicação instala o pacote pelo canal oficial e registra seu handler PSR-7 no router já existente. O fluxo mínimo é:
+A aplicação instala o pacote pelo Composer e registra seu handler PSR-7 no router já existente. O fluxo mínimo é:
 
 1. Resolver o usuário autenticado e seu contexto de autorização.
 2. Criar providers de permission assignment, role assignment e membership que implementem os contratos de Authorization.
@@ -28,7 +32,7 @@ Veja `examples/support/DemoKernelFactory.php` e `examples/public/index.php`. O d
 
 ## Dependências
 
-Authorization, Dashboards, DataGrid, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: a P1 fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
+Authorization, Dashboards, DataGrid, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: o pacote fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
 
 ## `make:crud`
 

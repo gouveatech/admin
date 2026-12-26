@@ -1,8 +1,8 @@
 # GouveaTech Admin
 
-Painéis administrativos renderizados no servidor, com recursos CRUD declarativos para aplicações PHP do GouveaTech Framework. Esta árvore contém a implementação P1 da missão GT-FRAMEWORK-081; ainda não há versão pública publicada para instalar pelo Packagist.
+Painéis administrativos renderizados no servidor, com recursos CRUD declarativos para aplicações PHP do GouveaTech Framework. Versão estável atual: `0.1.0`, distribuída pelo Packagist como `gouveatech/admin`.
 
-## O que a P1 entrega
+## Recursos
 
 - Shell com navegação autorizada, cabeçalho, identidade, breadcrumbs, busca e dashboard.
 - Recursos tipados com grade, formulários de criação e edição, detalhes, exclusão confirmada e ações POST.
@@ -17,13 +17,17 @@ Painéis administrativos renderizados no servidor, com recursos CRUD declarativo
 
 ## Requisitos
 
-PHP `>=8.1 <8.6`. Os pacotes de runtime estão declarados em [composer.json](composer.json). A P1 não adiciona Laravel, Node.js, React, Vue ou Tailwind.
+PHP `>=8.1 <8.6`. Os pacotes de runtime estão declarados em [composer.json](composer.json). Admin não adiciona Laravel, Node.js, React, Vue ou Tailwind.
 
-O pacote ainda não está publicado. As instruções para a integração pretendida e a lista exata de responsabilidades estão em [instalação](docs/installation.md), [Resource](docs/resource.md) e [autorização](docs/authorization.md).
+```text
+composer require gouveatech/admin:^0.1
+```
+
+As instruções de integração e a lista exata de responsabilidades estão em [instalação](docs/installation.md), [Resource](docs/resource.md) e [autorização](docs/authorization.md).
 
 ## Demo sintético
 
-Depois de instalar as dependências desta árvore, execute:
+Num checkout do repositório, depois de `composer install`, execute:
 
 ```powershell
 php -S 127.0.0.1:8080 examples/public/index.php
@@ -33,6 +37,8 @@ Abra `http://127.0.0.1:8080/__demo/login`. As contas `owner-a`, `editor-a` e `vi
 
 ## Testes
 
+Num checkout do repositório (testes e scripts não fazem parte do pacote distribuído):
+
 ```text
 composer validate --strict
 composer lint
@@ -40,12 +46,15 @@ composer test
 composer analyse
 composer audit --locked
 composer browser
+composer consumer
 ```
 
 `composer browser` usa Chrome real, valida os sete viewports do roadmap em temas claro e escuro, operações CRUD, CSP e o fluxo HTML sem JavaScript. O teste gera `build/browser/report.json`.
 
 ## Limites
 
-Admin não define autenticação, permissões, modelo de dados, regras de negócio, tenancy ou armazenamento. O consumidor fornece esses contratos e deve aplicar escopo de tenant nas consultas e mutações. UI Live não é dependência da P1. Admin não declara certificação WCAG; as verificações de navegador são instrumentais.
+Admin não define autenticação, permissões, modelo de dados, regras de negócio, tenancy ou armazenamento. O consumidor fornece esses contratos e deve aplicar escopo de tenant nas consultas e mutações. UI Live não é dependência. Admin não declara certificação WCAG; as verificações de navegador são instrumentais.
+
+Limitações conhecidas da 0.1.0: os textos internos do DataGrid 0.1.0 são fixos em inglês; controle de edição concorrente e transações são responsabilidade da aplicação; o guard nativo de replay exige session handler com locking compartilhado.
 
 Veja [arquitetura](ARCHITECTURE.md), [segurança](SECURITY.md), [threat model](THREAT-MODEL.md) e [CHANGELOG](CHANGELOG.md).

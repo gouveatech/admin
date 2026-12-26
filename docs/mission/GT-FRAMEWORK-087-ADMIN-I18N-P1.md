@@ -4,11 +4,12 @@
 > A integração foi corrigida e o consumidor público verificou DataGrid v0.1.1, fonte/dist e ambos os autoloads.
 > `GridDefinition::$locale` pertence à definição; confirmação omitida é padrão localizado; texto explícito permanece literal.
 > O commit funcional `df8d21e731c6ff88b81cbeb63a37ffbcf481024b` e o commit de relatório/regressão `7c6e6d02b134b91af8245020641cb3050008828b` passaram em 17/17; a regressão Packagist também passou.
-> Próximo passo: confirmar a CI desta atualização documental e liberar a reserva. A versão Admin 0.1.1 ainda não foi publicada nesta P1.
+> A CI final do commit documental `c94c80940c2dded0ff47e46f41e2529bc43254c4` também passou: `Admin P1 CI` 52016764757 em 17/17 e regressão Packagist 52016764674 em 16/16 (registro conferido pela API do GitHub na auditoria GT-FRAMEWORK-088).
+> Próximo passo: auditoria independente P2 (GT-FRAMEWORK-088). A versão Admin 0.1.1 ainda não foi publicada nesta P1.
 
 ## Veredito
 
-**P1 implementada; aguardando CI integral final.** A versão publicada do Admin continua `0.1.0`; esta missão não cria tag, release, versão Packagist do Admin nem deploy.
+**P1 implementada; CI integral final aprovada** (`c94c809`, run 52016764757, 17/17 — atualização documental registrada na GT-FRAMEWORK-088). A versão publicada do Admin continua `0.1.0`; esta missão não cria tag, release, versão Packagist do Admin nem deploy.
 
 ## Escopo e causa
 
@@ -61,9 +62,10 @@
 - CI `Admin P1 CI`: run `52015738151`, concluído com sucesso, **17/17 jobs** — PHP 8.1–8.5 em Ubuntu/Windows, Chrome real Ubuntu/Windows, runtime mínimo e Code Audit/git-meta.
 - Workflow `Published package regression`: run `52015738149`, concluído com sucesso; testou o Admin 0.1.0 já publicado sem mudar o artefato.
 - O commit `7c6e6d02b134b91af8245020641cb3050008828b` contém a regressão autorizada com locale adulterado em POST e este relatório; CI `52016351602` concluiu **17/17 jobs**. A regressão Packagist `52016351734` também concluiu com sucesso.
+- O commit documental final `c94c80940c2dded0ff47e46f41e2529bc43254c4` (`docs(mission): record final Admin locale CI`) concluiu `Admin P1 CI` run `52016764757` com **17/17 jobs** e `Published package regression` run `52016764674` com 16/16 jobs. Esta linha foi acrescentada na auditoria GT-FRAMEWORK-088 a partir da API pública do GitHub; os registros anteriores foram preservados.
 - A conexão `git fetch` do ambiente falhou pelo proxy do sandbox; o GitHub API confirmou `main` em `ab2cb760` antes do commit e em `df8d21e` depois do push. Não houve force push.
 - Não foi publicada uma versão Admin que inclua estas alterações; consumidores que ainda instalam Admin 0.1.0 continuam recebendo o contrato já publicado. O browser test foi local com Chrome real e CI deve confirmar Ubuntu/Windows.
 
 ## Próximo marco
 
-Executar a CI do relatório e da regressão final, confirmar o resultado e liberar a reserva da missão. A próxima publicação do Admin requer sua fase própria; esta P1 não a antecipa.
+A CI final foi confirmada (ver acima). A auditoria independente P2 é a GT-FRAMEWORK-088; a publicação do Admin requer sua fase própria (GT-FRAMEWORK-089) e esta P1 não a antecipa.

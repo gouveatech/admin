@@ -3,8 +3,8 @@
 > **Retomada**
 > A integração foi corrigida e o consumidor público verificou DataGrid v0.1.1, fonte/dist e ambos os autoloads.
 > `GridDefinition::$locale` pertence à definição; confirmação omitida é padrão localizado; texto explícito permanece literal.
-> A CI `52015738151` do commit funcional `df8d21e731c6ff88b81cbeb63a37ffbcf481024b` terminou 17/17; regressão pública do Admin 0.1.0 também passou.
-> Próximo passo: validar, commitar e publicar o relatório e a regressão final de POST; confirmar a CI documental final.
+> O commit funcional `df8d21e731c6ff88b81cbeb63a37ffbcf481024b` e o commit de relatório/regressão `7c6e6d02b134b91af8245020641cb3050008828b` passaram em 17/17; a regressão Packagist também passou.
+> Próximo passo: confirmar a CI desta atualização documental e liberar a reserva. A versão Admin 0.1.1 ainda não foi publicada nesta P1.
 
 ## Veredito
 
@@ -60,6 +60,7 @@
 - Commit funcional/documental: `df8d21e731c6ff88b81cbeb63a37ffbcf481024b` (`fix(admin): preserve DataGrid locale integration`), autor e committer Angelo Gouvea, push fast-forward para `main` concluído.
 - CI `Admin P1 CI`: run `52015738151`, concluído com sucesso, **17/17 jobs** — PHP 8.1–8.5 em Ubuntu/Windows, Chrome real Ubuntu/Windows, runtime mínimo e Code Audit/git-meta.
 - Workflow `Published package regression`: run `52015738149`, concluído com sucesso; testou o Admin 0.1.0 já publicado sem mudar o artefato.
+- O commit `7c6e6d02b134b91af8245020641cb3050008828b` contém a regressão autorizada com locale adulterado em POST e este relatório; CI `52016351602` concluiu **17/17 jobs**. A regressão Packagist `52016351734` também concluiu com sucesso.
 - A conexão `git fetch` do ambiente falhou pelo proxy do sandbox; o GitHub API confirmou `main` em `ab2cb760` antes do commit e em `df8d21e` depois do push. Não houve force push.
 - Não foi publicada uma versão Admin que inclua estas alterações; consumidores que ainda instalam Admin 0.1.0 continuam recebendo o contrato já publicado. O browser test foi local com Chrome real e CI deve confirmar Ubuntu/Windows.
 

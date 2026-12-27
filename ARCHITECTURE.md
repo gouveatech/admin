@@ -12,7 +12,7 @@
 2. As permissões de dashboard, menu, busca, recurso, operação e ação são consultadas no Authorization. Uma exceção ou falha do manager nega acesso.
 3. O DataGrid recebe fonte paginada e escopada pelo contexto confiável. Ações são POST, verificam CSRF, consomem o token uma vez, recarregam registros e reaplicam autorização.
 4. Form Builder valida os campos e CSRF antes de entregar `ValidatedData` ao repositório. Admin consome o token validado antes da mutação para recusar replay; a tela não aceita tenant ou permissão como autoridade.
-5. Mutações bem-sucedidas respondem com `303` para seguir Post/Redirect/Get. Exclusão só ocorre em POST com CSRF e confirmação explícita.
+5. Mutações bem-sucedidas respondem com `303` para seguir Post/Redirect/Get. Exclusão só ocorre em POST com CSRF e confirmação explícita. Uma ação cujo handler retorna `false` responde `409`, e uma exceção do handler responde `500`; nenhum dos dois implica rollback (veja `docs/resource.md`).
 6. UI escapa texto e atributos; Admin retorna documentos HTML com CSS externo e sem script inline.
 
 ## Persistência e tenancy

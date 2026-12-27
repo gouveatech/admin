@@ -72,6 +72,18 @@ O texto padrão é escolhido pelo locale do DataGrid. Se a aplicação informar 
 
 O handler de `ResourceActionDefinition` pode retornar qualquer valor `mixed`. O retorno literal `false` indica que a operação não foi concluída: o Admin responde HTTP 409 com uma mensagem segura em vez de redirecionar como sucesso. Retornar `true`, `null` (inclusive por um handler `void`) ou qualquer outro valor, como `0`, `''` ou `[]`, preserva o redirecionamento HTTP 303.
 
-Esse tratamento não chama o handler novamente e não desfaz efeitos que ele já tenha realizado antes de retornar `false`; use uma transação da aplicação quando a operação exigir atomicidade. Em relação ao comportamento anterior, handlers que retornavam `false` como sentinela de sucesso passam a produzir 409 e devem usar outro retorno para indicar conclusão.
+| O que aconteceu | Resposta | Handler |
+|---|---|---|
+| Retornou `false` | 409 | executou uma vez |
+| Retornou qualquer outro valor | 303 | executou uma vez |
+| Lançou exceção, inclusive `InvalidArgumentException` | 500 genérico | executou, talvez em parte |
+| Lançou `AccessDeniedException` do Admin | 404 | executou, talvez em parte |
+| CSRF inválido, token já usado, seleção, confirmação ou permissão recusadas | 400 | não executou neste envio |
+
+**409 e 500 não significam que nada mudou.** O Admin não chama o handler novamente e não desfaz efeitos que ele já tenha realizado. Por isso as páginas avisam que parte da operação pode ter sido aplicada e pedem para conferir o estado atual antes de um novo envio. Quando a operação exigir atomicidade, abra uma transação no handler e desfaça-a antes de retornar `false` ou lançar a exceção.
+
+O token do envio é consumido antes do handler, seja qual for o resultado. Recarregar a página de resposta reenvia o mesmo token e recebe 400 sem executar nada. Abrir a lista de novo gera outro token, e um envio com ele é uma nova execução legítima: o token impede a repetição do mesmo envio, não torna a operação idempotente. Se repetir a operação for perigoso, o handler deve verificar o estado do registro ou usar uma chave de idempotência própria.
+
+Em relação ao comportamento anterior, handlers que retornavam `false` como sentinela de sucesso passam a produzir 409 e devem usar outro retorno para indicar conclusão. Handlers que lançavam `InvalidArgumentException` para sinalizar uma recusa recebiam 400 e passam a receber 500; retorne `false` nesse caso.
 
 Labels de colunas, filtros, formulários e ações são fornecidos pela aplicação e não são traduzidos pelo locale interno do DataGrid. Os textos integrados cobertos aqui são os rótulos próprios do DataGrid e a confirmação destrutiva padrão.

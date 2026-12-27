@@ -6,6 +6,13 @@
 - `true`, `null`/`void` e os demais valores `mixed` continuam com o redirecionamento 303. Handlers que usavam `false` como sentinela de sucesso devem devolver outro valor.
 - Acrescenta regressões para retornos, lote, ação destrutiva confirmada, CSRF, replay, permissão, tenant e submissão sem JavaScript; o handler continua sendo chamado uma única vez.
 
+### Auditoria P2 (GT-FRAMEWORK-088B)
+
+- Corrige a exceção `InvalidArgumentException` (ou subclasse) lançada pelo handler, que aparecia como recusa 400 anterior à execução; agora segue o 500 genérico como qualquer outra exceção. Handlers que a usavam para recusar a operação devem retornar `false`.
+- Corrige as mensagens de falha após um POST: a resposta 409, o reenvio 400 e as falhas 400/500 inesperadas avisam que a operação pode ter sido aplicada e pedem a conferência do estado atual, em vez de sugerir nova tentativa. As leituras mantêm o texto anterior.
+- Documenta efeitos parciais, consumo do token e idempotência das ações, e corrige em `SECURITY.md` o status do reenvio de ações da grade (400).
+- Acrescenta sondas independentes de retorno, exceção, efeito parcial, recusas adversariais, escaping e corrida entre três processos PHP; amplia o consumidor e o Chrome com a página 409 em todas as larguras e temas e o reenvio por recarga.
+
 ## Não publicado — GT-FRAMEWORK-087-ADMIN-I18N-P1
 
 - Atualiza o requisito de runtime DataGrid para `^0.1.1`.

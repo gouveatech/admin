@@ -76,6 +76,17 @@ A CI pública tem matriz PHP 8.1–8.5 em Ubuntu/Windows, Chrome real em ambos o
 | Commit documental final | este relatório, em commit somente documental após `57d568c`; SHA do HEAD final na entrega |
 | Tag, GitHub Release e Packagist | não iniciados, fora desta P1 |
 
+### Adendo da auditoria P2 (GT-FRAMEWORK-088B, 27/12/2026)
+
+O HEAD documental desta P1 é `fbdf2b27982cf947d9046d01637ae5d19f592b9f`. As execuções abaixo terminaram depois da redação do relatório e foram conferidas pela API do GitHub. O restante do texto foi mantido como evidência histórica.
+
+| Workflow no HEAD documental | Resultado |
+|---|---|
+| `Admin P1 CI` | [52106333416](https://github.com/gouveatech/admin/actions/runs/52106333416) — sucesso |
+| `Published package regression` | [52106333625](https://github.com/gouveatech/admin/actions/runs/52106333625) — sucesso |
+
+A P2 alterou dois pontos descritos aqui: `InvalidArgumentException` lançada pelo handler respondia 400, e não 500 como a tabela indicava para exceções inesperadas; e as mensagens deixaram de sugerir nova tentativa. Veja `GT-FRAMEWORK-088B-ADMIN-ACTION-RESULT-P2.md`.
+
 ## Limitações
 
 - As execuções locais foram feitas em Windows com PHP 8.5.13; a matriz completa PHP 8.1–8.5 e Ubuntu será provada pela CI.

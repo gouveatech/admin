@@ -11,10 +11,11 @@ Use o canal privado de segurança do repositório GitHub `gouveatech/admin`. Nã
 - Admin reaplica Authorization no servidor. Ocultar um item não protege uma rota.
 - O escopo tenant precisa de associação confirmada. Exceção, membership ausente ou autorização indisponível negam acesso.
 - Forms e ações mutáveis usam POST e CSRF. Exclusão exige confirmação separada e não é executada por GET.
-- Após validar o CSRF, cada POST mutável consome o token uma vez. Reenvios são recusados com `409`; formulários inválidos mantêm o token para permitir correção.
+- Após validar o CSRF, cada POST mutável consome o token uma vez. Reenvios são recusados sem executar nada, com `409` nos formulários e na exclusão e `400` nas ações da grade; formulários inválidos mantêm o token para permitir correção.
 - Campos enviados passam pelo Form Builder; o repositório recebe `ValidatedData`, não o corpo arbitrário do navegador.
 - Renderização de texto e atributos usa UI. Componentes customizados que retornam `TrustedHtml` pertencem ao código confiável do consumidor.
 - Mensagens de falha não expõem exceções internas. CSS e documentos usam política CSP compatível com recursos externos. O módulo opcional de progresso é same-origin, externo e pode ser desativado sem afetar os fluxos essenciais.
+- Depois de um POST que pode ter alterado dados, as páginas de falha pedem a conferência do estado atual em vez de sugerir a repetição. Exceções do handler de uma ação respondem `500` genérico e não se confundem com a recusa `400` anterior à execução.
 - `make:crud` rejeita identificadores e caminhos inseguros; ProjectWriter protege escrita fora do projeto, symlinks e sobrescrita.
 
 ## Responsabilidades do consumidor

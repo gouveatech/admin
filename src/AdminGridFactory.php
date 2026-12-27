@@ -11,7 +11,9 @@ use GouveaTech\DataGrid\GridDefinition;
 use GouveaTech\Ui\Html\Attributes;
 use GouveaTech\Ui\Html\Element;
 use GouveaTech\Ui\Html\TrustedHtml;
+use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 
 final class AdminGridFactory
 {
@@ -49,9 +51,9 @@ final class AdminGridFactory
                         $records[] = $source->recordFromRow($row);
                     }
 
-                    return ($definition->handler)($context, $records);
+                    return self::runHandler($definition, $context, $records);
                 }
-                return ($definition->handler)($context, $source->recordFromRow($selected));
+                return self::runHandler($definition, $context, $source->recordFromRow($selected));
             };
             $actions[] = new GridAction(
                 $definition->id,
@@ -80,6 +82,22 @@ final class AdminGridFactory
         );
 
         return new DataGrid($grid, $source);
+    }
+
+    /**
+     * The kernel answers InvalidArgumentException (and DataGrid's InvalidGridStateException, a subclass) as a request
+     * refused before anything ran. The same types raised by application code are unexpected failures that may follow a
+     * partial effect, so they cross the grid under another type and reach the generic 500 path.
+     *
+     * @param AdminRecord|list<AdminRecord> $records
+     */
+    private static function runHandler(ResourceActionDefinition $definition, AdminRequestContext $context, AdminRecord|array $records): mixed
+    {
+        try {
+            return ($definition->handler)($context, $records);
+        } catch (InvalidArgumentException $exception) {
+            throw new RuntimeException('An Admin action handler failed.', 0, $exception);
+        }
     }
 
     /**

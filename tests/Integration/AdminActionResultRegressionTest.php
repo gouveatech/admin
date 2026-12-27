@@ -162,7 +162,7 @@ final class AdminActionResultRegressionTest extends TestCase
         ]);
 
         self::assertSame(500, $response->getStatusCode());
-        self::assertStringContainsString('Tente novamente.', (string) $response->getBody());
+        self::assertStringContainsString('Confira o estado atual dos registros', (string) $response->getBody());
         self::assertStringNotContainsString('private handler detail', (string) $response->getBody());
     }
 

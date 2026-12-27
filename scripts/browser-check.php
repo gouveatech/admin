@@ -337,6 +337,7 @@ JS);
     checkBrowserEvents($connection->takeEvents(), '/admin/records custom action', $report);
     $actionBody = browserEvaluate($connection, 'document.body.innerText');
     check(is_string($actionBody) && str_contains($actionBody, 'Nórdica Atualizada') && str_contains($actionBody, 'Fechado'), 'Custom DataGrid action did not update the current tenant record.', $report);
+    $report['refusedAction'] = checkRefusedActionInChrome($connection, $base, $database, $createdId, $report);
 
     $events = navigate($connection, $base . '/admin/records');
     checkBrowserEvents($events, '/admin/records grid link setup', $report);
@@ -749,6 +750,116 @@ function stopProcess(mixed $process): void
     proc_close($process);
 }
 
+/**
+ * Refuses an already closed record in Chrome: the 409 page is measured at every official width in both themes, a real
+ * reload resubmits the same token, and a real double click on a reopened record must execute the handler once.
+ *
+ * @param array<string, mixed> $report
+ * @return array<string, mixed>
+ */
+function checkRefusedActionInChrome(BrowserCdpConnection $connection, string $base, string $database, string $id, array &$report): array
+{
+    $pdo = new PDO('sqlite:' . $database);
+    $status = static function () use ($pdo, $id): mixed {
+        $statement = $pdo->prepare('SELECT status FROM demo_records WHERE id = :id');
+        $statement->execute([':id' => $id]);
+
+        return $statement->fetchColumn();
+    };
+    $button = 'form.gt-datagrid__row-action:has(input[name="gtg_records_action"][value="close"]):has(input[name="gtg_records_record_id"][value="' . $id . '"]) button[type="submit"]';
+    checkBrowserEvents(navigate($connection, $base . '/admin/records'), '/admin/records refused action', $report);
+    clickSelector($connection, $button);
+    waitForNavigation($connection);
+    checkBrowserEvents($connection->takeEvents(), '/admin/records refused action answer', $report, 409);
+
+    $layouts = 0;
+    foreach (['light', 'dark'] as $scheme) {
+        $connection->call('Emulation.setEmulatedMedia', ['media' => 'screen', 'features' => [['name' => 'prefers-color-scheme', 'value' => $scheme]]]);
+        foreach (ADMIN_BROWSER_WIDTHS as $width) {
+            $connection->call('Emulation.setDeviceMetricsOverride', ['width' => $width, 'height' => 900, 'deviceScaleFactor' => 1, 'mobile' => false]);
+            $page = browserEvaluate($connection, <<<'JS'
+(() => {
+  const luminance = (value) => {
+    const [r, g, b] = (value.match(/[\d.]+/g) ?? [0, 0, 0]).slice(0, 3).map((part) => { const c = part / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+    return .2126 * r + .7152 * g + .0722 * b;
+  };
+  const background = (element) => {
+    for (let node = element; node; node = node.parentElement) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (color !== 'transparent' && !/, 0\)$/.test(color)) return color;
+    }
+    return getComputedStyle(document.documentElement).colorScheme.includes('dark') && matchMedia('(prefers-color-scheme: dark)').matches ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)';
+  };
+  const message = document.querySelector('[role="status"]');
+  const a = message ? luminance(getComputedStyle(message).color) : 0;
+  const b = message ? luminance(background(message)) : 0;
+  return {
+    viewport: window.innerWidth,
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+    stylesheets: [...document.styleSheets].filter((sheet) => sheet.href).length,
+    contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05),
+    message: message?.textContent ?? '',
+  };
+})()
+JS);
+            $label = $scheme . ' ' . $width . ': ' . json_encode($page, JSON_UNESCAPED_UNICODE);
+            check(is_array($page) && ($page['viewport'] ?? null) === $width && ($page['scrollWidth'] ?? PHP_INT_MAX) <= ($page['clientWidth'] ?? 0)
+                && ($page['stylesheets'] ?? 0) === 1 && ($page['contrast'] ?? 0) >= 4.5, 'The conflict page was not legible at ' . $label, $report);
+            $message = is_array($page) && is_string($page['message'] ?? null) ? $page['message'] : '';
+            check(str_contains($message, 'Parte dela pode ter sido aplicada') && !str_contains(strtolower($message), 'tente novamente'),
+                'The conflict page did not describe a possible partial effect at ' . $label, $report);
+            $layouts++;
+        }
+    }
+    $connection->call('Emulation.setDeviceMetricsOverride', ['width' => 1440, 'height' => 900, 'deviceScaleFactor' => 1, 'mobile' => false]);
+    $connection->call('Emulation.setEmulatedMedia', ['media' => 'screen', 'features' => [['name' => 'prefers-color-scheme', 'value' => 'light']]]);
+
+    $connection->takeEvents();
+    $connection->call('Page.reload');
+    waitForNavigation($connection);
+    checkBrowserEvents($connection->takeEvents(), '/admin/records refused action reloaded', $report, 400);
+    $reloaded = browserEvaluate($connection, 'document.body.innerText');
+    $reloadRefused = is_string($reloaded) && str_contains($reloaded, 'Este envio não executou a ação.') && !str_contains(strtolower($reloaded), 'tente novamente');
+    check($reloadRefused,
+        'Reloading the conflict page was not refused as a replay.', $report);
+
+    // The demo handler answers false for a closed record, so a second execution would end on the 409 page.
+    $pdo->prepare("UPDATE demo_records SET status = 'open' WHERE id = :id")->execute([':id' => $id]);
+    checkBrowserEvents(navigate($connection, $base . '/admin/records'), '/admin/records double click', $report);
+    $point = browserEvaluate($connection, '(() => { const e = document.querySelector(' . json_encode($button, JSON_THROW_ON_ERROR) . "); e.scrollIntoView({block: 'center', inline: 'center'}); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+    if (!is_array($point) || !is_numeric($point[0] ?? null) || !is_numeric($point[1] ?? null)) {
+        throw new RuntimeException('Browser could not locate the action to double click.');
+    }
+    $connection->takeEvents();
+    foreach ([1, 2] as $clickCount) {
+        foreach (['mousePressed', 'mouseReleased'] as $type) {
+            $connection->call('Input.dispatchMouseEvent', ['type' => $type, 'x' => (float) $point[0], 'y' => (float) $point[1], 'button' => 'left', 'clickCount' => $clickCount]);
+        }
+    }
+    waitForNavigation($connection);
+    usleep(500_000);
+    $afterDoubleClick = browserEvaluate($connection, 'document.body.innerText');
+    $posts = 0;
+    foreach ($connection->takeEvents() as $event) {
+        $params = $event['params'] ?? null;
+        $sent = is_array($params) ? ($params['request'] ?? null) : null;
+        if (($event['method'] ?? '') === 'Network.requestWillBeSent' && is_array($sent) && ($sent['method'] ?? '') === 'POST') {
+            $posts++;
+        }
+    }
+    check($status() === 'closed' && is_string($afterDoubleClick) && !str_contains($afterDoubleClick, 'A operação não foi concluída.')
+        && !str_contains(strtolower($afterDoubleClick), 'tente novamente'),
+        'A double click executed the action twice or invited another execution: ' . json_encode($afterDoubleClick, JSON_UNESCAPED_UNICODE), $report);
+
+    return [
+        'layouts' => $layouts,
+        'reloadRefused' => $reloadRefused,
+        'doubleClickPosts' => $posts,
+        'doubleClickAnswer' => is_string($afterDoubleClick) && str_contains($afterDoubleClick, 'Este envio não executou a ação.') ? 'replay refused' : 'listing',
+    ];
+}
+
 /** @return array<string, mixed> */
 function runNoJavaScriptFlow(string $base, string $runRoot): array
 {
@@ -820,6 +931,13 @@ function runNoJavaScriptFlow(string $base, string $runRoot): array
         check(str_ends_with(currentUrl($connection), '/admin/records') && str_contains($refused, 'A operação não foi concluída.')
             && $statusBeforeRefusal === 'closed' && $readDemoStatus('record-a-3') === $statusBeforeRefusal,
             'No-JavaScript action result false was not displayed as a safe conflict response.', $report);
+        check(str_contains($refused, 'Parte dela pode ter sido aplicada') && !str_contains(strtolower($refused), 'tente novamente'),
+            'The no-JavaScript conflict page invited a blind retry.', $report);
+        $connection->call('Page.reload');
+        $resent = $step('false action resent by reload', 400);
+        check(str_contains($resent, 'Este envio não executou a ação.') && !str_contains(strtolower($resent), 'tente novamente')
+            && $readDemoStatus('record-a-3') === $statusBeforeRefusal,
+            'Reloading the no-JavaScript conflict page was not refused as a replay.', $report);
         $connection->call('Page.navigate', ['url' => $base . '/admin/records']);
         $step('/admin/records after false action');
         nativeClick($connection, 'a.gt-admin-record-link[href="/admin/records/record-a-2"]');

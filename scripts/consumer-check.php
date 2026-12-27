@@ -200,6 +200,7 @@ final class ConsumerApp implements ResourceRepositoryInterface, AdminContextReso
     /** @var array<string, string> record id => status */
     public array $status = ['c1' => 'open', 'b1' => 'open'];
     public bool $granted = true;
+    public int $partialRuns = 0;
     public function page(ResourceDefinition $resource, AdminRequestContext $context, GridQuery $query): ResourcePage
     {
         $records = [];
@@ -303,11 +304,23 @@ $makeResource = static function (string $id, string $singular, string $plural, s
         new PermissionName('items.update'),
         static fn (AdminRequestContext $context, AdminRecord|array $records): bool => false,
     );
+    $partialAction = static fn (string $id, bool $throws): ResourceActionDefinition => new ResourceActionDefinition(
+        $id,
+        'Parcial',
+        new PermissionName('items.update'),
+        static function (AdminRequestContext $context, AdminRecord|array $records) use ($app, $throws): bool {
+            ++$app->partialRuns;
+            if ($throws) {
+                throw new InvalidArgumentException('Synthetic private failure.');
+            }
+            return false;
+        },
+    );
 
     return new ResourceDefinition($id, $singular, $plural, $route, ['name'], ['name'], $grid->build(),
         Form::post($id . '-create')->add($name)->submit('save', 'Criar')->build(),
         Form::post($id . '-edit')->add($name)->submit('save', 'Salvar')->build(),
-        $permissions, $app, actions: [$defaultAction, $customAction, $refuseAction]);
+        $permissions, $app, actions: [$defaultAction, $customAction, $refuseAction, $partialAction('partial-false', false), $partialAction('partial-throw', true)]);
 };
 $resources = [
     $makeResource('items', 'Item', 'Itens', '/items', null),
@@ -369,6 +382,21 @@ $falseAction = $kernel->handle($request('POST', '/admin/items', [
     'gtg_items_record_id' => 'c1',
 ]));
 $falseActionUnchanged = $app->status === $beforeFalseAction;
+$actionFailures = [];
+foreach (['items', 'items-en', 'items-pt'] as $grid) {
+    foreach (['partial-false', 'partial-throw'] as $partial) {
+        $app->partialRuns = 0;
+        $body = ['csrf_token' => $gridToken('/admin/' . $grid), 'gtg_' . $grid . '_action' => $partial, 'gtg_' . $grid . '_record_id' => 'c1'];
+        $first = $kernel->handle($request('POST', '/admin/' . $grid, $body));
+        $again = $kernel->handle($request('POST', '/admin/' . $grid, $body));
+        $honest = true;
+        foreach ([$first, $again] as $answer) {
+            $html = (string) $answer->getBody();
+            $honest = $honest && str_contains($html, 'estado atual') && !str_contains(strtolower($html), 'tente novamente') && !str_contains($html, 'Synthetic private failure');
+        }
+        $actionFailures[$grid][$partial] = [$first->getStatusCode(), $again->getStatusCode(), $app->partialRuns, $honest];
+    }
+}
 $confirmedArchive = $action('items-pt', ['gtg_items-pt_confirmed' => '1'], $gridToken('/admin/items-pt'));
 $archivedOnlyAlpha = $app->status === ['c1' => 'archived', 'b1' => 'open', 'c2' => 'open'];
 $app->granted = false;
@@ -389,6 +417,7 @@ $result = [
     'security' => $security,
     'falseAction' => $falseAction->getStatusCode(),
     'falseActionUnchanged' => $falseActionUnchanged,
+    'actionFailures' => $actionFailures,
     'confirmedArchive' => $confirmedArchive,
     'archivedOnlyAlpha' => $archivedOnlyAlpha,
     'deniedList' => $deniedList,
@@ -406,6 +435,7 @@ if ($result['list'] !== 200 || !str_contains((string) $list->getBody(), 'Consumi
     || !$result['legacyLocale'] || !$result['englishLocale'] || !$result['portugueseLocale']
     || !$result['localizedDefaultConfirmation'] || !$result['explicitCustomConfirmation']
     || $result['falseAction'] !== 409 || !$result['falseActionUnchanged']
+    || $result['actionFailures'] !== array_fill_keys(['items', 'items-en', 'items-pt'], ['partial-false' => [409, 400, 1, true], 'partial-throw' => [500, 400, 1, true]])
     || $result['confirmedArchive'] !== 303 || !$result['archivedOnlyAlpha']
     || $result['deniedList'] !== 403 || $result['deniedAction'] !== 403 || !$result['unchangedAfterDenial']
     || array_values(array_unique(array_map('json_encode', $result['security']))) !== [json_encode([

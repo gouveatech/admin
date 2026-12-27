@@ -115,9 +115,13 @@ final class AdminKernel
         } catch (AccessDeniedException) {
             return $this->error('/', 404, 'Registro não encontrado', 'O registro solicitado não está disponível neste contexto.');
         } catch (InvalidGridStateException|InvalidArgumentException) {
-            return $this->error('/', 400, 'Requisição inválida', 'Revise os dados enviados e tente novamente.');
+            return $this->error('/', 400, 'Requisição inválida', self::isSafeMethod($request)
+                ? 'Revise os dados enviados e tente novamente.'
+                : 'Revise os dados enviados e confira o estado atual dos registros antes de qualquer novo envio.');
         } catch (Throwable) {
-            return $this->error('/', 500, 'Não foi possível concluir a operação', 'Tente novamente. Se o problema continuar, fale com o suporte da aplicação.');
+            return $this->error('/', 500, 'Não foi possível concluir a operação', self::isSafeMethod($request)
+                ? 'Tente novamente. Se o problema continuar, fale com o suporte da aplicação.'
+                : 'Parte da operação pode ter sido aplicada. Confira o estado atual dos registros antes de qualquer novo envio. Se o problema continuar, fale com o suporte da aplicação.');
         }
     }
 
@@ -230,10 +234,12 @@ final class AdminKernel
                     new AdminGridRecordAuthorizer($resource, $context, $this->authorization),
                 );
                 if ($actionResult->value === false) {
-                    return $this->error($path, 409, 'Ação não concluída', 'A operação não foi concluída. Revise o estado e tente novamente.');
+                    return $this->error($path, 409, 'Ação não concluída', 'A operação não foi concluída. Parte dela pode ter sido aplicada: abra a lista novamente e confira o estado atual dos registros antes de qualquer novo envio.');
                 }
             } catch (InvalidGridStateException|InvalidArgumentException) {
-                return $this->error($path, 400, 'Ação recusada', 'A ação não pôde ser validada. Atualize a página e tente novamente.');
+                // Only refusals raised before the handler reach this point; AdminGridFactory keeps handler failures apart.
+                // A replay lands here too, so the page must not suggest that the action never ran.
+                return $this->error($path, 400, 'Ação recusada', 'Este envio não executou a ação. Se ela já havia sido enviada, pode ter sido aplicada: abra a lista novamente e confira o estado atual dos registros antes de qualquer novo envio.');
             }
 
             return $this->redirect($path);
@@ -578,6 +584,12 @@ final class AdminKernel
         $response->getBody()->write($body);
 
         return $response;
+    }
+
+    /** Only a request that cannot have changed data may be answered with a plain invitation to retry. */
+    private static function isSafeMethod(ServerRequestInterface $request): bool
+    {
+        return in_array(strtoupper($request->getMethod()), ['GET', 'HEAD'], true);
     }
 
     private static function processOptions(): ProcessOptions

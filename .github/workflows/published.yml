@@ -1,7 +1,8 @@
 name: Published package regression
 
-# Runs the audited test suite and browser harness of tag v0.1.0 against gouveatech/admin 0.1.0 as distributed by
-# Packagist (vendor/), never against the repository sources, plus a functional proof in a runtime-only consumer.
+# For every published version, runs the audited test suite and browser harness of its own tag against gouveatech/admin
+# as distributed by Packagist (vendor/), never against the repository sources, plus functional proofs in a
+# runtime-only consumer.
 on:
   push:
     branches: [main]
@@ -10,20 +11,23 @@ on:
 permissions:
   contents: read
 
-env:
-  RELEASE_TAG: v0.1.0
-  RELEASE_SHA: 83862388e714a06715fab0723c2203701d36a10e
-
 jobs:
   published-suite:
-    name: Packagist 0.1.0 on PHP ${{ matrix.php }} / ${{ matrix.os }}
+    name: Packagist ${{ matrix.release.version }} on PHP ${{ matrix.php }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        release:
+          - { version: 0.1.0, sha: 83862388e714a06715fab0723c2203701d36a10e }
+          - { version: 0.1.1, sha: 9b80a3b6c6c558f862cfcc7304a43212f96993f2 }
         os: [ubuntu-latest, windows-latest]
         php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    env:
+      RELEASE_VERSION: ${{ matrix.release.version }}
+      RELEASE_TAG: v${{ matrix.release.version }}
+      RELEASE_SHA: ${{ matrix.release.sha }}
     steps:
       - name: Check out the release tag and its test suite
         uses: actions/checkout@v4
@@ -39,20 +43,20 @@ jobs:
           extensions: dom, pdo, pdo_sqlite
           coverage: none
           tools: composer:v2
-      - name: Install gouveatech/admin 0.1.0 from Packagist
+      - name: Install gouveatech/admin from Packagist
         shell: bash
         run: |
           set -euo pipefail
           mkdir consumer
           cp -R release/tests consumer/tests
           cp release/phpunit.xml.dist consumer/
-          cat > consumer/composer.json <<'JSON'
+          cat > consumer/composer.json <<JSON
           {
             "name": "gouveatech/admin-published-regression",
-            "description": "Runs the v0.1.0 test suite against the package installed from Packagist.",
+            "description": "Runs the ${RELEASE_TAG} test suite against the package installed from Packagist.",
             "license": "MIT",
             "type": "project",
-            "require": {"gouveatech/admin": "0.1.0"},
+            "require": {"gouveatech/admin": "${RELEASE_VERSION}"},
             "require-dev": {
               "ext-dom": "*",
               "ext-pdo_sqlite": "*",
@@ -61,7 +65,7 @@ jobs:
               "nyholm/psr7": "^1.8",
               "phpunit/phpunit": "^10.5"
             },
-            "autoload-dev": {"psr-4": {"GouveaTech\\Admin\\Tests\\": "tests/", "GouveaTech\\Admin\\Demo\\": "examples/support/"}},
+            "autoload-dev": {"psr-4": {"GouveaTech\\\\Admin\\\\Tests\\\\": "tests/", "GouveaTech\\\\Admin\\\\Demo\\\\": "examples/support/"}},
             "minimum-stability": "stable",
             "prefer-stable": true,
             "config": {"preferred-install": "dist", "allow-plugins": {}}
@@ -81,7 +85,7 @@ jobs:
           test "$(git -C release cat-file -t "refs/tags/${RELEASE_TAG}")" = tag
           test "$(git -C release rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" = "$RELEASE_SHA"
           cd consumer
-          php -r '$l = json_decode(file_get_contents("composer.lock"), true); foreach ($l["packages"] as $p) { if ($p["name"] === "gouveatech/admin") { echo $p["version"], " ", $p["source"]["reference"], " ", $p["dist"]["reference"], PHP_EOL; exit($p["version"] === "v0.1.0" && $p["source"]["reference"] === getenv("RELEASE_SHA") && $p["dist"]["reference"] === getenv("RELEASE_SHA") ? 0 : 1); } } exit(1);'
+          php -r '$l = json_decode(file_get_contents("composer.lock"), true); foreach ($l["packages"] as $p) { if ($p["name"] === "gouveatech/admin") { echo $p["version"], " ", $p["source"]["reference"], " ", $p["dist"]["reference"], PHP_EOL; exit($p["version"] === getenv("RELEASE_TAG") && $p["source"]["reference"] === getenv("RELEASE_SHA") && $p["dist"]["reference"] === getenv("RELEASE_SHA") ? 0 : 1); } } exit(1);'
           mkdir ../archive
           git -C ../release archive --format=tar "$RELEASE_SHA" | tar -x -C ../archive
           diff -r ../archive vendor/gouveatech/admin
@@ -97,20 +101,27 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: published-suite-${{ matrix.os }}-php${{ matrix.php }}
+          name: published-suite-${{ matrix.release.version }}-${{ matrix.os }}-php${{ matrix.php }}
           path: |
             consumer/composer.lock
             consumer/junit-*.xml
           if-no-files-found: warn
 
   published-browser:
-    name: Packagist 0.1.0 in real Chrome / ${{ matrix.os }}
+    name: Packagist ${{ matrix.release.version }} in real Chrome / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        release:
+          - { version: 0.1.0, sha: 83862388e714a06715fab0723c2203701d36a10e }
+          - { version: 0.1.1, sha: 9b80a3b6c6c558f862cfcc7304a43212f96993f2 }
         os: [ubuntu-latest, windows-latest]
+    env:
+      RELEASE_VERSION: ${{ matrix.release.version }}
+      RELEASE_TAG: v${{ matrix.release.version }}
+      RELEASE_SHA: ${{ matrix.release.sha }}
     steps:
       - name: Check out the release browser harness
         uses: actions/checkout@v4
@@ -126,20 +137,20 @@ jobs:
           extensions: dom, pdo, pdo_sqlite
           coverage: none
           tools: composer:v2
-      - name: Install gouveatech/admin 0.1.0 from Packagist
+      - name: Install gouveatech/admin from Packagist
         shell: bash
         run: |
           set -euo pipefail
           mkdir consumer
           cp -R release/scripts consumer/scripts
-          cat > consumer/composer.json <<'JSON'
+          cat > consumer/composer.json <<JSON
           {
             "name": "gouveatech/admin-published-browser",
-            "description": "Runs the v0.1.0 browser checks against the package installed from Packagist.",
+            "description": "Runs the ${RELEASE_TAG} browser checks against the package installed from Packagist.",
             "license": "MIT",
             "type": "project",
-            "require": {"gouveatech/admin": "0.1.0", "nyholm/psr7": "^1.8", "ext-pdo_sqlite": "*"},
-            "autoload": {"psr-4": {"GouveaTech\\Admin\\Demo\\": "examples/support/"}},
+            "require": {"gouveatech/admin": "${RELEASE_VERSION}", "nyholm/psr7": "^1.8", "ext-pdo_sqlite": "*"},
+            "autoload": {"psr-4": {"GouveaTech\\\\Admin\\\\Demo\\\\": "examples/support/"}},
             "minimum-stability": "stable",
             "prefer-stable": true,
             "config": {"preferred-install": "dist", "allow-plugins": {}}
@@ -159,19 +170,26 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: published-browser-${{ matrix.os }}
+          name: published-browser-${{ matrix.release.version }}-${{ matrix.os }}
           path: consumer/browser.json
           if-no-files-found: warn
 
   published-consumer:
-    name: Packagist 0.1.0 runtime-only consumer / ${{ matrix.os }} / PHP ${{ matrix.php }}
+    name: Packagist ${{ matrix.release.version }} runtime-only consumer / ${{ matrix.os }} / PHP ${{ matrix.php }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        release:
+          - { version: 0.1.0, sha: 83862388e714a06715fab0723c2203701d36a10e }
+          - { version: 0.1.1, sha: 9b80a3b6c6c558f862cfcc7304a43212f96993f2 }
         os: [ubuntu-latest, windows-latest]
         php: ['8.1', '8.5']
+    env:
+      RELEASE_VERSION: ${{ matrix.release.version }}
+      RELEASE_TAG: v${{ matrix.release.version }}
+      RELEASE_SHA: ${{ matrix.release.sha }}
     steps:
       - name: Check out the functional proof (kept outside the release tag)
         uses: actions/checkout@v4
@@ -185,18 +203,18 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
-      - name: Install only gouveatech/admin 0.1.0 and its runtime dependencies
+      - name: Install only gouveatech/admin and its runtime dependencies
         shell: bash
         run: |
           set -euo pipefail
           mkdir consumer
-          cat > consumer/composer.json <<'JSON'
+          cat > consumer/composer.json <<JSON
           {
             "name": "gouveatech/admin-published-consumer",
-            "description": "Uses gouveatech/admin 0.1.0 from Packagist without optional or development packages.",
+            "description": "Uses gouveatech/admin ${RELEASE_VERSION} from Packagist without optional or development packages.",
             "license": "MIT",
             "type": "project",
-            "require": {"gouveatech/admin": "0.1.0", "nyholm/psr7": "^1.8"},
+            "require": {"gouveatech/admin": "${RELEASE_VERSION}", "nyholm/psr7": "^1.8"},
             "minimum-stability": "stable",
             "prefer-stable": true,
             "config": {"preferred-install": "dist", "allow-plugins": {}}
@@ -216,3 +234,24 @@ jobs:
           php ../proof/.github/published/public-consumer.php
           composer dump-autoload --classmap-authoritative
           php ../proof/.github/published/public-consumer.php
+      - name: Grid locale, action results, failure pages and adversarial requests (0.1.1 contract)
+        if: matrix.release.version != '0.1.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd consumer
+          composer dump-autoload
+          php ../proof/.github/published/public-actions.php
+          composer dump-autoload --classmap-authoritative
+          php ../proof/.github/published/public-actions.php
+      - name: Pages that only use the 0.1.0 API are identical in both published versions
+        if: matrix.release.version != '0.1.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir legacy
+          sed 's#"gouveatech/admin": "[^"]*"#"gouveatech/admin": "0.1.0"#' consumer/composer.json > legacy/composer.json
+          (cd legacy && composer update --no-interaction --no-progress --prefer-dist)
+          (cd legacy && php ../proof/.github/published/public-actions.php --legacy) | tee legacy.txt
+          (cd consumer && php ../proof/.github/published/public-actions.php --legacy) | tee current.txt
+          cmp legacy.txt current.txt

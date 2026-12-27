@@ -1,14 +1,14 @@
 # GT-FRAMEWORK-088A-ADMIN-ACTION-RESULT-P1 — Resultado das ações
 
 > **Retomada**
-> A regressão foi reproduzida no baseline: `false` recebia 303; a correção estrita agora retorna 409. O teste completo local passa (75 testes, 9.053 asserções), Chrome e consumidor também.
+> A regressão foi reproduzida no baseline: `false` recebia 303; a correção estrita agora retorna 409. A suíte local tem 75 testes/9.053 asserções, e Chrome e consumidor passaram.
 > Contrato fechado: só `ActionResult::value === false` indica falha; `true`, `null`/`void` e todos os demais valores continuam com 303. O handler não é reexecutado.
-> Bloqueio atual: CI pública ainda não executada; depende do primeiro push normal desta missão.
-> Próximo passo: publicar o commit, conferir todos os jobs e registrar os SHAs e runs finais.
+> CI do commit funcional e regressão do pacote publicado verdes: 17/17 e 16/16; a alteração posterior é somente deste relatório.
+> Bloqueio: nenhum. Próximo marco: auditoria independente P2 da missão 088B.
 
 ## Veredito
 
-**P1 funcional implementada e homologada localmente; aguardando CI pública para encerramento.**
+**P1 funcional implementada e homologada; CI pública do commit funcional verde.**
 
 O Admin agora captura o `ActionResult` do DataGrid. Quando `value` é exatamente `false`, responde HTTP 409 com mensagem genérica e segura. Qualquer outro retorno mantém o redirecionamento 303. Não houve alteração no DataGrid nem no contrato de `ResourceActionDefinition` além da documentação do retorno.
 
@@ -65,14 +65,15 @@ Handlers `void`, que retornam `null`, continuam bem-sucedidos. `true` e todos os
 
 ## CI e Git
 
-A CI pública tem matriz PHP 8.1–8.5 em Ubuntu/Windows, Chrome real em ambos os sistemas, runtime sem dev em PHP 8.1 e 8.5, consumidor mínimo, Code Audit e git-meta. O resultado público será registrado depois do push; até lá, a matriz remota é pendência explícita.
+A CI pública tem matriz PHP 8.1–8.5 em Ubuntu/Windows, Chrome real em ambos os sistemas, runtime sem dev em PHP 8.1 e 8.5, consumidor mínimo, Code Audit e git-meta. Ambas as workflows do push funcional foram consultadas pela API e completaram todos os jobs.
 
 | Item | SHA/resultado |
 |---|---|
 | SHA funcional aprovado herdado | `25b24287790f58b66695431f155e56345668f32e` |
-| SHA desta correção | a registrar após commit |
-| SHA documental final | a registrar após commit |
-| CI pública final | pendente |
+| Commit funcional e relatório inicial | `57d568ca56f03471bd7611a3970bf49d954964bb` |
+| `Admin P1 CI` | [52105739203](https://github.com/gouveatech/admin/actions/runs/52105739203) — 17/17 sucesso |
+| `Published package regression` | [52105739273](https://github.com/gouveatech/admin/actions/runs/52105739273) — 16/16 sucesso |
+| Commit documental final | este relatório, em commit somente documental após `57d568c`; SHA do HEAD final na entrega |
 | Tag, GitHub Release e Packagist | não iniciados, fora desta P1 |
 
 ## Limitações

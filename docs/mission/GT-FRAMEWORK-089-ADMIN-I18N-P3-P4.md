@@ -8,7 +8,7 @@
 
 ## Veredito
 
-**PUBLICAÇÃO COMPLETA.** A P3 (tag e GitHub Release) e a P4 (Packagist e consumidor público) estão aprovadas, com as seis evidências. O registro no ADM é feito depois deste relatório, no repositório privado, e está descrito na seção "ADM".
+**PUBLICAÇÃO COMPLETA.** A P3 (tag e GitHub Release) e a P4 (Packagist e consumidor público) estão aprovadas, com as seis evidências. O ADM está atualizado.
 
 ## Identificação
 
@@ -128,7 +128,7 @@ A falha está em `ComposerDistributionTest.php:89`, que fixa em 37 o número de 
 
 ## ADM
 
-O roadmap, a sequência técnica e o catálogo do ADM recebem a v0.1.1, a Release, o SHA lançado, as evidências P4 e o resultado da I2. É uma nova versão de pacote existente: o total permanece em **46 pacotes**. O SHA e a CI desse commit constam no encerramento da missão, porque ele é posterior a este relatório.
+O roadmap, a sequência técnica e o catálogo do ADM registram a v0.1.1, a Release, o SHA lançado, as evidências P4 e o resultado da I2. É uma nova versão de pacote existente: o total permanece em **46 pacotes**. Commit `a6928574eac1a2c45e477b6b55bd859938e7a83e`, no repositório privado; a CI dele é a `Framework I2 integration` nº 11.
 
 ## Commits
 
@@ -136,15 +136,19 @@ O roadmap, a sequência técnica e o catálogo do ADM recebem a v0.1.1, a Releas
 |---|---|
 | `9b80a3b` | chore(release): prepare Admin 0.1.1 (alvo da tag) |
 | `7bf510f` | ci(published): prove Admin 0.1.1 from Packagist alongside 0.1.0 |
+| `7706808` | docs(mission): primeira versão deste relatório; `dev-main` acompanhou o push |
 
-Este relatório entra num commit documental posterior à tag.
+Os commits documentais são posteriores à tag e não acionam a release.
 
 ## Limitações
 
-1. Edição concorrente e transações são responsabilidade da aplicação consumidora.
-2. O guard nativo de replay depende de um session handler com locking compartilhado.
-3. As verificações de acessibilidade são instrumentais e não representam certificação WCAG.
-4. O detalhe de cada entrega do webhook exige a reautenticação do proprietário no GitHub e não foi aberto. A evidência D usa o estado da última entrega na lista de hooks e o avanço de `dev-main`.
+1. O idioma por grade cobre os textos do DataGrid. O restante da interface do Admin e as páginas de erro são em português do Brasil, e uma grade em inglês não recebe `lang` próprio, porque o DataGrid 0.1.1 não oferece esse ponto de extensão.
+2. O Admin não expõe catálogos nem formatador próprios do DataGrid, e o `make:crud` gera grades sem idioma definido (padrão en-US).
+3. Edição concorrente, transações e idempotência são responsabilidade da aplicação consumidora.
+4. O kernel não registra exceções em log; o registro cabe ao handler ou ao repositório.
+5. O guard nativo de replay depende de um session handler com locking compartilhado.
+6. As verificações de acessibilidade são instrumentais e não representam certificação WCAG.
+7. O detalhe de cada entrega do webhook exige a reautenticação do proprietário no GitHub e não foi aberto. A evidência D usa o estado da última entrega na lista de hooks e o avanço de `dev-main`.
 
 ## Encerramento e pendências
 

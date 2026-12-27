@@ -1,14 +1,15 @@
 # GouveaTech Admin
 
-Painéis administrativos renderizados no servidor, com recursos CRUD declarativos para aplicações PHP do GouveaTech Framework. Versão estável atual: `0.1.0`, distribuída pelo Packagist como `gouveatech/admin`.
+Painéis administrativos renderizados no servidor, com recursos CRUD declarativos para aplicações PHP do GouveaTech Framework. Versão estável atual: `0.1.1`, distribuída pelo Packagist como `gouveatech/admin`.
 
 ## Recursos
 
 - Shell com navegação autorizada, cabeçalho, identidade, breadcrumbs, busca e dashboard.
 - Recursos tipados com grade, formulários de criação e edição, detalhes, exclusão confirmada e ações POST.
-- Adaptadores para Authorization, DataGrid, Form Builder, Dashboards e CSRF do Security; o locale pertence a cada definição de grid.
+- Adaptadores para Authorization, DataGrid, Form Builder, Dashboards e CSRF do Security; cada grade tem seu próprio idioma, `en-US` (padrão) ou `pt-BR`, inclusive na confirmação de ações destrutivas.
 - Escopo de tenant validado por associação do principal ao tenant; a aplicação continua dona das consultas e gravações.
 - Proteção de replay por token de CSRF consumido uma vez, além da validação CSRF, sem bloquear sessões movimentadas.
+- Resultado das ações personalizadas refletido no HTTP: o handler que retorna `false` responde 409, sem ser apresentado como sucesso.
 - Listagem com links por registro (ver, editar, excluir) filtrados pela permissão atual e ids roteados com uma única decodificação.
 - CSS externo determinístico que inclui Design System, UI, Form Builder, DataGrid, Dashboards e o layout Admin.
 - Comando opcional `make:crud` que gera um provider e um teste inicial sem sobrescrever arquivos existentes.
@@ -20,8 +21,10 @@ Painéis administrativos renderizados no servidor, com recursos CRUD declarativo
 PHP `>=8.1 <8.6`. Os pacotes de runtime estão declarados em [composer.json](composer.json). Admin não adiciona Laravel, Node.js, React, Vue ou Tailwind.
 
 ```text
-composer require gouveatech/admin:^0.1
+composer require gouveatech/admin:^0.1.1
 ```
+
+Quem atualiza da `0.1.0` deve ler as [alterações de comportamento](docs/RELEASE-NOTES-v0.1.1.md): ações cujo handler retorna `false` passam a responder 409, e `InvalidArgumentException` lançada pelo handler passa de 400 para 500.
 
 As instruções de integração e a lista exata de responsabilidades estão em [instalação](docs/installation.md), [Resource](docs/resource.md) e [autorização](docs/authorization.md).
 
@@ -49,12 +52,12 @@ composer browser
 composer consumer
 ```
 
-`composer browser` usa Chrome real, valida os sete viewports do roadmap em temas claro e escuro, operações CRUD, CSP e o fluxo HTML sem JavaScript. O teste gera `build/browser/report.json`.
+`composer browser` usa Chrome real, valida oito larguras (1920 a 320 px) em temas claro e escuro, operações CRUD, CSP e o fluxo HTML sem JavaScript. O teste gera `build/browser/report.json`.
 
 ## Limites
 
 Admin não define autenticação, permissões, modelo de dados, regras de negócio, tenancy ou armazenamento. O consumidor fornece esses contratos e deve aplicar escopo de tenant nas consultas e mutações. UI Live não é dependência. Admin não declara certificação WCAG; as verificações de navegador são instrumentais.
 
-O snapshot de desenvolvimento desta missão requer DataGrid `^0.1.1`, com textos internos em `en-US` ou `pt-BR` e confirmação destrutiva padrão localizada por grid. A versão Admin `0.1.0` já publicada continua ligada ao contrato de DataGrid que foi distribuído com ela até uma release futura do Admin. Controle de edição concorrente e transações são responsabilidade da aplicação; o guard nativo de replay exige session handler com locking compartilhado.
+O idioma por grade vale para os textos do DataGrid `^0.1.1`; o restante da interface do Admin é em português do Brasil. Controle de edição concorrente, transações e idempotência das ações são responsabilidade da aplicação: uma resposta 409 ou 500 não desfaz efeitos já aplicados; o guard nativo de replay exige session handler com locking compartilhado.
 
 Veja [arquitetura](ARCHITECTURE.md), [segurança](SECURITY.md), [threat model](THREAT-MODEL.md) e [CHANGELOG](CHANGELOG.md).

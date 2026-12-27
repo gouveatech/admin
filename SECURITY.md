@@ -27,3 +27,5 @@ Consulte [THREAT-MODEL.md](THREAT-MODEL.md) e [guia multitenant](docs/multitenan
 ## Auditoria P2
 
 A auditoria independente GT-FRAMEWORK-082 corrigiu a dupla decodificação de ids (um id codificado podia abrir, editar ou excluir outro registro), o bloqueio da sessão pelo guard de replay após 4096 POSTs e outros defeitos descritos no [relatório da auditoria](https://github.com/gouveatech/admin/blob/main/docs/mission/GT-FRAMEWORK-082-ADMIN-P2.md). Edição concorrente com leitura antiga continua responsabilidade da aplicação (`docs/resource.md`).
+
+Para a versão 0.1.1, a auditoria GT-FRAMEWORK-088B verificou o resultado das ações personalizadas: exceções do handler que apareciam como requisição recusada e mensagens que incentivavam repetir uma operação talvez já aplicada foram corrigidas. O [relatório](https://github.com/gouveatech/admin/blob/main/docs/mission/GT-FRAMEWORK-088B-ADMIN-ACTION-RESULT-P2.md) lista os cenários de CSRF, replay, tenant, permissão e concorrência provados.

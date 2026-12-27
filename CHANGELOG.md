@@ -1,6 +1,16 @@
 # Changelog
 
-## Não publicado — GT-FRAMEWORK-088A-ADMIN-ACTION-RESULT-P1
+## 0.1.1 — 2026-12-27
+
+Versão de correção: idioma por grade com o DataGrid 0.1.1 e resultado das ações personalizadas. Código aprovado nas auditorias independentes GT-FRAMEWORK-088 e GT-FRAMEWORK-088B (commit `9a2729d786d39f18bff17012e9279c4d1e51b7a1`).
+
+Alterações de comportamento em relação à 0.1.0:
+
+- handler de ação que retorna exatamente `false`: de 303 para 409;
+- handler de ação que lança `InvalidArgumentException` ou subclasse: de 400 para 500 genérico;
+- requisito de runtime `gouveatech/datagrid`: de `^0.1.0` para `^0.1.1`.
+
+### Resultado das ações personalizadas (GT-FRAMEWORK-088A)
 
 - Admin agora preserva o `ActionResult` do DataGrid: o retorno literal `false` do handler responde 409 com mensagem segura; a ação não é apresentada como sucesso.
 - `true`, `null`/`void` e os demais valores `mixed` continuam com o redirecionamento 303. Handlers que usavam `false` como sentinela de sucesso devem devolver outro valor.
@@ -13,13 +23,12 @@
 - Documenta efeitos parciais, consumo do token e idempotência das ações, e corrige em `SECURITY.md` o status do reenvio de ações da grade (400).
 - Acrescenta sondas independentes de retorno, exceção, efeito parcial, recusas adversariais, escaping e corrida entre três processos PHP; amplia o consumidor e o Chrome com a página 409 em todas as larguras e temas e o reenvio por recarga.
 
-## Não publicado — GT-FRAMEWORK-087-ADMIN-I18N-P1
+### Idioma do DataGrid por grade (GT-FRAMEWORK-087)
 
 - Atualiza o requisito de runtime DataGrid para `^0.1.1`.
 - Preserva o locale de cada `GridDefinition` ao criar a grade integrada; `en-US`, `pt-BR` e grids legados sem locale podem coexistir no mesmo painel.
 - Encaminha a confirmação destrutiva padrão como valor ausente para que o DataGrid escolha o texto conforme o locale do grid. Valores explicitamente fornecidos continuam literais.
 - Acrescenta regressões de locale, adulteração de query/POST, ações confirmadas individual e em lote, isolamento de tenant e prova de consumidor com dependências públicas.
-- A versão Admin `0.1.0` publicada não é alterada por esta etapa P1.
 
 ### Auditoria P2 (GT-FRAMEWORK-088)
 

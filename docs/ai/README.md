@@ -1,7 +1,7 @@
 # Instruções para agentes
 
 - Leia primeiro `AGENTS.md` do workspace e o relatório ativo em `docs/mission/`.
-- A tag v0.1.0 é imutável; nova versão exige auditoria e missão de release próprias. Não altere pacotes irmãos nem faça deploy.
+- As tags publicadas (v0.1.0 e v0.1.1) são imutáveis; nova versão exige auditoria e missão de release próprias. Não altere pacotes irmãos nem faça deploy.
 - Preserve os contratos públicos das dependências; não invente métodos a partir de nomes.
 - Trate identidade e tenant como contexto do servidor; dados do cliente nunca atribuem autorização.
 - O CSRF validado é consumido uma vez por POST mutável; para armazenamento sem sessão PHP, injete guard atômico.

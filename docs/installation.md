@@ -2,10 +2,10 @@
 
 ## Estado do pacote
 
-Versão estável atual: `0.1.0`, publicada no Packagist.
+Versão estável atual: `0.1.1`, publicada no Packagist.
 
 ```text
-composer require gouveatech/admin:^0.1
+composer require gouveatech/admin:^0.1.1
 ```
 
 Requisitos: PHP `>=8.1 <8.6`, pacotes de runtime de `composer.json`, extensão PDO apenas para o exemplo SQLite e Composer 2 para instalar dependências.
@@ -22,7 +22,7 @@ A aplicação instala o pacote pelo Composer e registra seu handler PSR-7 no rou
 6. Servir `AdminStylesheet::contents()` em uma URL same-origin e usar essa URL como `stylesheetHref`.
 7. Se quiser o aviso progressivo de envio, servir `AdminLoadingModule::contents()` como JavaScript same-origin e configurar `progressiveScriptHref`; permita `script-src 'self'` na CSP. As telas e mutações essenciais funcionam sem esse módulo.
 
-O kernel usa `NativeSessionAdminPostReplayGuard` por padrão, ligado ao seu `CsrfProtector`, e precisa de sessão PHP ativa antes de processar mutações; sessões abertas com `read_and_close` ou já fechadas fazem toda mutação ser recusada (409). Se o consumidor usar outro armazenamento ou workers sem locking compartilhado da sessão, injete `AdminPostReplayGuardInterface` com consumo atômico; o Admin recusa o mesmo token de CSRF depois da primeira mutação aceita.
+O kernel usa `NativeSessionAdminPostReplayGuard` por padrão, ligado ao seu `CsrfProtector`, e precisa de sessão PHP ativa antes de processar mutações; sessões abertas com `read_and_close` ou já fechadas fazem toda mutação ser recusada (409 em formulários e exclusão, 400 em ações da grade). Se o consumidor usar outro armazenamento ou workers sem locking compartilhado da sessão, injete `AdminPostReplayGuardInterface` com consumo atômico; o Admin recusa o mesmo token de CSRF depois da primeira mutação aceita.
 
 Não passe identidade ou tenant de query/form para `AdminRequestContext`. Use o principal autenticado e o tenant resolvido pelo backend.
 
@@ -32,7 +32,7 @@ Veja `examples/support/DemoKernelFactory.php` e `examples/public/index.php`. O d
 
 ## Dependências
 
-Authorization, Dashboards, DataGrid `^0.1.1`, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime no snapshot de desenvolvimento desta missão. A versão Admin `0.1.0` publicada ainda declara o requisito que acompanhou sua release; P1 não publica uma nova versão Admin. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: o pacote fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
+Authorization, Dashboards, DataGrid `^0.1.1`, Design System, Form Builder, Security, UI e PSR-7 são dependências de runtime. A versão `0.1.0` do Admin aceitava DataGrid `^0.1.0` e não encaminhava o idioma da grade; a partir da `0.1.1` o DataGrid mínimo é `0.1.1`. Console e Generators são opcionais: só são necessários para registrar e executar `make:crud`. Assets é opcional: o pacote fornece `AdminStylesheet::contents()` para servir a folha externa. UI Live não é obrigatório nem necessário para as operações essenciais.
 
 ## Locale do DataGrid
 

@@ -1,96 +1,118 @@
 name: Stable release
 
+# Runs only for a release tag (pushed, or named in a manual run from main), so documentation commits never publish.
+# Every version is verified on its own; an existing Release is compared with its tag and never replaced.
 on:
-  workflow_run:
-    workflows: [Admin P1 CI]
-    types: [completed]
+  push:
+    tags: ['v0.1.1']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing annotated release tag to publish or verify
+        required: true
+        type: choice
+        options: [v0.1.1, v0.1.0]
 
 permissions:
   contents: read
 
+concurrency:
+  group: stable-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   publish:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    name: Publish or verify ${{ inputs.tag || github.ref_name }}
+    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-    outputs:
-      release_sha: ${{ steps.verify.outputs.release_sha }}
+      actions: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Stop when the release is already published
-        id: existing
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Publication happens once. Later commits on main must not re-verify the immutable tag or fail the workflow.
-          if gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'Release v0.1.0 already exists; nothing to verify or publish.'
-            echo 'published=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'published=false' >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Check out the commit that passed CI
-        if: steps.existing.outputs.published == 'false'
-        uses: actions/checkout@v4
+      - name: Check out the repository history
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify the annotated release tag and the audited package contents
-        if: steps.existing.outputs.published == 'false'
+      - name: Verify the annotated tag, the approved code and its CI
         id: verify
-        env:
-          APPROVED_SHA: 18f4b4020e97fe68b0737d8f81b66801e8c3f13d
-          EXPECTED_RELEASE_SHA: 83862388e714a06715fab0723c2203701d36a10e
-          CI_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          release_tag='v0.1.0'
-          tag_ref='refs/verification/v0.1.0'
-          git fetch origin "refs/tags/${release_tag}:${tag_ref}"
-          test "$(git cat-file -t "$tag_ref")" = tag
-          tag_commit="$(git rev-parse "${tag_ref}^{commit}")"
-          test "$tag_commit" = "$EXPECTED_RELEASE_SHA"
-          test "$(git rev-parse HEAD)" = "$CI_SHA"
-          git merge-base --is-ancestor "$tag_commit" "$CI_SHA"
-          # The release commit changes documentation and .gitattributes only; code and tests are the audited ones.
-          git diff --exit-code "$APPROVED_SHA" "$tag_commit" -- composer.json composer.lock src resources examples tests scripts phpunit.xml.dist phpstan.neon.dist
-          git diff --exit-code "$tag_commit" "$CI_SHA" -- composer.json composer.lock src resources examples tests scripts phpunit.xml.dist phpstan.neon.dist .gitattributes
-          git show "${tag_commit}:docs/RELEASE-NOTES-v0.1.0.md" > release-notes.md
-          echo "release_sha=$tag_commit" >> "$GITHUB_OUTPUT"
+          # Code approved by the independent audit of each version, and the commit already released when there is one.
+          case "$TAG" in
+            v0.1.0) approved=18f4b4020e97fe68b0737d8f81b66801e8c3f13d; released=83862388e714a06715fab0723c2203701d36a10e ;;
+            v0.1.1) approved=9a2729d786d39f18bff17012e9279c4d1e51b7a1; released='' ;;
+            *) echo "Unsupported release tag: $TAG"; exit 1 ;;
+          esac
+          # A fresh ref guarantees the annotated object: checkout may store the tag as a plain commit.
+          ref="refs/verification/$TAG"
+          git fetch --no-tags origin "+refs/tags/$TAG:$ref"
+          test "$(git cat-file -t "$ref")" = tag
+          commit="$(git rev-parse "$ref^{commit}")"
+          test -z "$released" || test "$commit" = "$released"
+          git merge-base --is-ancestor "$commit" origin/main
+          git merge-base --is-ancestor "$approved" "$commit"
+          git diff --exit-code --stat "$approved" "$commit" -- composer.json composer.lock src resources examples tests scripts phpunit.xml.dist phpstan.neon.dist
+          git show "$commit:CHANGELOG.md" | grep -E "^## ${TAG#v} — [0-9]{4}-[0-9]{2}-[0-9]{2}$" > /dev/null
+          git show "$commit:docs/RELEASE-NOTES-$TAG.md" > release-notes.md
+          test -s release-notes.md
+          green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push&branch=main&status=success" --jq .total_count)"
+          test "$green" -ge 1
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Verified $TAG at $commit: approved code, dated changelog, notes and $green green CI run(s)."
 
-      - name: Build the release archive and SHA-256 checksum
-        if: steps.existing.outputs.published == 'false'
+      - name: Build and inspect the archive
         shell: bash
+        env:
+          COMMIT: ${{ steps.verify.outputs.commit }}
         run: |
           set -euo pipefail
-          archive='gouveatech-admin-v0.1.0.zip'
-          git archive --format=zip --prefix='gouveatech-admin-v0.1.0/' --output="$archive" '${{ steps.verify.outputs.release_sha }}'
+          archive="gouveatech-admin-$TAG.zip"
+          prefix="gouveatech-admin-$TAG/"
+          git archive --format=zip --prefix="$prefix" --output="$archive" "$COMMIT"
           sha256sum "$archive" > "$archive.sha256"
-          unzip -l "$archive" | tail -1
-          ! unzip -l "$archive" | grep -Eq 'gouveatech-admin-v0\.1\.0/(tests|scripts|\.github|docs/mission|docs/ai)/|composer\.lock|phpunit\.xml\.dist|phpstan\.neon\.dist'
-          unzip -l "$archive" | grep -q 'gouveatech-admin-v0.1.0/src/AdminKernel.php'
-          unzip -l "$archive" | grep -q 'gouveatech-admin-v0.1.0/resources/css/admin.css'
-          unzip -l "$archive" | grep -q 'gouveatech-admin-v0.1.0/LICENSE'
+          python3 - "$archive" "$prefix" "$TAG" <<'PY'
+          import sys
+          import zipfile
 
-      - name: Publish the release once with the repository token
-        if: steps.existing.outputs.published == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          archive, prefix, tag = sys.argv[1:]
+          with zipfile.ZipFile(archive) as package:
+              names = {name[len(prefix):] for name in package.namelist() if not name.endswith('/')}
+          roots = {'src', 'resources', 'examples', 'docs', 'README.md', 'ARCHITECTURE.md', 'SECURITY.md', 'THREAT-MODEL.md',
+                   'CHANGELOG.md', 'LICENSE', 'composer.json'}
+          required = {'src/AdminKernel.php', 'src/AdminGridFactory.php', 'src/ResourceActionDefinition.php', 'resources/css/admin.css',
+                      'resources/js/admin-loading.mjs', 'examples/public/index.php', 'docs/resource.md', f'docs/RELEASE-NOTES-{tag}.md',
+                      'README.md', 'CHANGELOG.md', 'LICENSE', 'composer.json'}
+          leaked = sorted(name for name in names if name.split('/')[0] not in roots or name.startswith(('docs/mission/', 'docs/ai/')))
+          missing = sorted(required - names)
+          if leaked or missing:
+              raise SystemExit(f'Unexpected package contents: leaked={leaked}, missing={missing}')
+          print(f'{len(names)} distributed files verified')
+          PY
+
+      - name: Create the Release, or prove the existing one matches the tag
         shell: bash
         run: |
           set -euo pipefail
-          archive='gouveatech-admin-v0.1.0.zip'
-          checksum="$archive.sha256"
-          if gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'Release v0.1.0 already exists; leaving it unchanged.'
+          archive="gouveatech-admin-$TAG.zip"
+          # A lookup failure other than "not found" must stop here instead of being read as "not published yet".
+          if state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '[.draft, .prerelease] | @csv' 2> lookup.txt)"; then
+            test "$state" = 'false,false'
+            mkdir existing
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir existing --pattern "$archive" --pattern "$archive.sha256"
+            (cd existing && sha256sum --check "$archive.sha256")
+            unzip -q "$archive" -d from-tag
+            unzip -q "existing/$archive" -d from-release
+            diff -r from-tag from-release
+            echo "Release $TAG already exists and matches its tag; nothing was changed."
             exit 0
           fi
-          gh release create v0.1.0 "$archive" "$checksum" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title 'gouveatech/admin v0.1.0' --notes-file release-notes.md
+          grep -q 'HTTP 404' lookup.txt || { cat lookup.txt; exit 1; }
+          gh release create "$TAG" "$archive" "$archive.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "gouveatech/admin $TAG" --notes-file release-notes.md

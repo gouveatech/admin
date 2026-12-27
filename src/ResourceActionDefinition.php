@@ -16,6 +16,9 @@ final class ResourceActionDefinition
     private readonly bool $usesDefaultConfirmationLabel;
 
     /**
+     * Returning exactly `false` marks the action as not completed. Other values, including `null` from a void handler,
+     * preserve the successful completion behavior.
+     *
      * @param Closure(AdminRequestContext, AdminRecord|list<AdminRecord>): mixed $handler
      */
     public function __construct(

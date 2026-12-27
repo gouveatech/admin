@@ -223,12 +223,15 @@ final class AdminKernel
                 if (!is_array($body)) {
                     return $this->error($path, 400, 'Requisição inválida', 'O corpo enviado não é válido.');
                 }
-                $grid->handleAction(
+                $actionResult = $grid->handleAction(
                     $body,
                     $method,
                     new AdminCsrfVerifier($this->csrf, $this->postReplayGuard),
                     new AdminGridRecordAuthorizer($resource, $context, $this->authorization),
                 );
+                if ($actionResult->value === false) {
+                    return $this->error($path, 409, 'Ação não concluída', 'A operação não foi concluída. Revise o estado e tente novamente.');
+                }
             } catch (InvalidGridStateException|InvalidArgumentException) {
                 return $this->error($path, 400, 'Ação recusada', 'A ação não pôde ser validada. Atualize a página e tente novamente.');
             }

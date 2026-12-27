@@ -297,11 +297,17 @@ $makeResource = static function (string $id, string $singular, string $plural, s
     };
     $defaultAction = new ResourceActionDefinition('archive', 'Arquivar', new PermissionName('items.delete'), $handler, destructive: true);
     $customAction = new ResourceActionDefinition('archive-custom', 'Arquivar próprio', new PermissionName('items.delete'), $handler, destructive: true, confirmationLabel: 'Confirmar apenas este item');
+    $refuseAction = new ResourceActionDefinition(
+        'refuse',
+        'Recusar',
+        new PermissionName('items.update'),
+        static fn (AdminRequestContext $context, AdminRecord|array $records): bool => false,
+    );
 
     return new ResourceDefinition($id, $singular, $plural, $route, ['name'], ['name'], $grid->build(),
         Form::post($id . '-create')->add($name)->submit('save', 'Criar')->build(),
         Form::post($id . '-edit')->add($name)->submit('save', 'Salvar')->build(),
-        $permissions, $app, actions: [$defaultAction, $customAction]);
+        $permissions, $app, actions: [$defaultAction, $customAction, $refuseAction]);
 };
 $resources = [
     $makeResource('items', 'Item', 'Itens', '/items', null),
@@ -356,6 +362,13 @@ foreach (['items', 'items-en', 'items-pt'] as $grid) {
         'betaHidden' => !str_contains((string) $kernel->handle($request('GET', '/admin/' . $grid))->getBody(), 'Beta isolado'),
     ];
 }
+$beforeFalseAction = $app->status;
+$falseAction = $kernel->handle($request('POST', '/admin/items', [
+    'csrf_token' => $gridToken('/admin/items'),
+    'gtg_items_action' => 'refuse',
+    'gtg_items_record_id' => 'c1',
+]));
+$falseActionUnchanged = $app->status === $beforeFalseAction;
 $confirmedArchive = $action('items-pt', ['gtg_items-pt_confirmed' => '1'], $gridToken('/admin/items-pt'));
 $archivedOnlyAlpha = $app->status === ['c1' => 'archived', 'b1' => 'open', 'c2' => 'open'];
 $app->granted = false;
@@ -374,6 +387,8 @@ $result = [
     'explicitCustomConfirmation' => str_contains((string) $portuguese->getBody(), 'Confirmar apenas este item'),
     'records' => count($app->rows),
     'security' => $security,
+    'falseAction' => $falseAction->getStatusCode(),
+    'falseActionUnchanged' => $falseActionUnchanged,
     'confirmedArchive' => $confirmedArchive,
     'archivedOnlyAlpha' => $archivedOnlyAlpha,
     'deniedList' => $deniedList,
@@ -390,6 +405,7 @@ if ($result['list'] !== 200 || !str_contains((string) $list->getBody(), 'Consumi
     || $result['replay'] !== 409 || $result['detail'] !== 200 || $result['records'] !== 2 || $result['stylesheetBytes'] < 1000
     || !$result['legacyLocale'] || !$result['englishLocale'] || !$result['portugueseLocale']
     || !$result['localizedDefaultConfirmation'] || !$result['explicitCustomConfirmation']
+    || $result['falseAction'] !== 409 || !$result['falseActionUnchanged']
     || $result['confirmedArchive'] !== 303 || !$result['archivedOnlyAlpha']
     || $result['deniedList'] !== 403 || $result['deniedAction'] !== 403 || !$result['unchangedAfterDenial']
     || array_values(array_unique(array_map('json_encode', $result['security']))) !== [json_encode([

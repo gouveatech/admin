@@ -63,6 +63,7 @@ final class P2Fixture implements
         'beta' => ['b1' => ['code' => 'B-001', 'name' => 'Beta One']],
     ];
     public bool $permissionGranted = true;
+    public ?string $deniedPermission = null;
     public bool $member = true;
     public bool $providerThrows = false;
     public ?string $tenant = 'alpha';
@@ -228,6 +229,9 @@ final class P2Fixture implements
     {
         if ($this->providerThrows) {
             throw new RuntimeException('Synthetic permission provider outage.');
+        }
+        if ($this->deniedPermission === $permission->value) {
+            return [];
         }
 
         return $this->permissionGranted ? [AuthorizationVote::GRANT] : [];

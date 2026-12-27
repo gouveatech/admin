@@ -1,5 +1,11 @@
 # Changelog
 
+## Não publicado — GT-FRAMEWORK-088A-ADMIN-ACTION-RESULT-P1
+
+- Admin agora preserva o `ActionResult` do DataGrid: o retorno literal `false` do handler responde 409 com mensagem segura; a ação não é apresentada como sucesso.
+- `true`, `null`/`void` e os demais valores `mixed` continuam com o redirecionamento 303. Handlers que usavam `false` como sentinela de sucesso devem devolver outro valor.
+- Acrescenta regressões para retornos, lote, ação destrutiva confirmada, CSRF, replay, permissão, tenant e submissão sem JavaScript; o handler continua sendo chamado uma única vez.
+
 ## Não publicado — GT-FRAMEWORK-087-ADMIN-I18N-P1
 
 - Atualiza o requisito de runtime DataGrid para `^0.1.1`.

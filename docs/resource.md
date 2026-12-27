@@ -68,4 +68,10 @@ $archive = new ResourceActionDefinition(
 
 O texto padrão é escolhido pelo locale do DataGrid. Se a aplicação informar `confirmationLabel: 'Confirmar arquivamento'`, o texto é conteúdo próprio e permanece exatamente igual em qualquer locale. O contrato público `confirmationLabel` continua sendo `string` para o caso omitido e mantém o valor inglês legado; a integração usa um indicador explícito para distinguir omissão de valor informado.
 
+### Resultado do handler
+
+O handler de `ResourceActionDefinition` pode retornar qualquer valor `mixed`. O retorno literal `false` indica que a operação não foi concluída: o Admin responde HTTP 409 com uma mensagem segura em vez de redirecionar como sucesso. Retornar `true`, `null` (inclusive por um handler `void`) ou qualquer outro valor, como `0`, `''` ou `[]`, preserva o redirecionamento HTTP 303.
+
+Esse tratamento não chama o handler novamente e não desfaz efeitos que ele já tenha realizado antes de retornar `false`; use uma transação da aplicação quando a operação exigir atomicidade. Em relação ao comportamento anterior, handlers que retornavam `false` como sentinela de sucesso passam a produzir 409 e devem usar outro retorno para indicar conclusão.
+
 Labels de colunas, filtros, formulários e ações são fornecidos pela aplicação e não são traduzidos pelo locale interno do DataGrid. Os textos integrados cobertos aqui são os rótulos próprios do DataGrid e a confirmação destrutiva padrão.

@@ -118,7 +118,11 @@ final class DemoKernelFactory
             'Fechar',
             new PermissionName('records.close'),
             static function ($context, $record) use ($repository): bool {
-                return $record instanceof \GouveaTech\Admin\AdminRecord && $repository->close($context, $record->id);
+                if (!$record instanceof \GouveaTech\Admin\AdminRecord || ($record->values['status'] ?? null) === 'closed') {
+                    return false;
+                }
+
+                return $repository->close($context, $record->id);
             },
         );
         /** @var \Closure(AdminRequestContext, AdminRecord|array<array-key, mixed>): bool $archiveHandler */

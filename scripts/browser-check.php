@@ -332,7 +332,7 @@ JS);
 
     $events = navigate($connection, $base . '/admin/records');
     checkBrowserEvents($events, '/admin/records action', $report);
-    clickText($connection, 'button', 'Fechar');
+    clickSelector($connection, 'form.gt-datagrid__row-action:has(input[name="gtg_records_action"][value="close"]):has(input[name="gtg_records_record_id"][value="' . $createdId . '"]) button[type="submit"]');
     waitForNavigation($connection);
     checkBrowserEvents($connection->takeEvents(), '/admin/records custom action', $report);
     $actionBody = browserEvaluate($connection, 'document.body.innerText');
@@ -631,7 +631,7 @@ function currentUrl(BrowserCdpConnection $connection): string
 /** @param list<array<string, mixed>> $events
  *  @param array<string, mixed> $report
  */
-function checkBrowserEvents(array $events, string $label, array &$report): void
+function checkBrowserEvents(array $events, string $label, array &$report, ?int $expectedHttpStatus = null): void
 {
     $problems = [];
     $httpStatuses = [];
@@ -646,7 +646,7 @@ function checkBrowserEvents(array $events, string $label, array &$report): void
             $status = is_array($response) ? ($response['status'] ?? null) : null;
             if (is_int($status) || is_float($status)) {
                 $httpStatuses[] = (int) $status;
-                if ($status >= 400 && !in_array((int) $status, [404, 422], true)) {
+                if ($status >= 400 && !in_array((int) $status, [404, 422], true) && (int) $status !== $expectedHttpStatus) {
                     $report['failures'][] = $label . ': unexpected HTTP status ' . (int) $status . '.';
                 }
             }
@@ -673,7 +673,10 @@ function checkBrowserEvents(array $events, string $label, array &$report): void
                 $expectedResponseError = str_starts_with($text, 'Failed to load resource: the server responded with a status of 404')
                     && in_array(404, $httpStatuses, true)
                     || str_starts_with($text, 'Failed to load resource: the server responded with a status of 422')
-                    && in_array(422, $httpStatuses, true);
+                    && in_array(422, $httpStatuses, true)
+                    || $expectedHttpStatus !== null
+                    && str_starts_with($text, 'Failed to load resource: the server responded with a status of ' . $expectedHttpStatus)
+                    && in_array($expectedHttpStatus, $httpStatuses, true);
                 if (!$expectedResponseError) {
                     $problems[] = 'browser log: ' . $text;
                 }
@@ -695,6 +698,9 @@ function checkBrowserEvents(array $events, string $label, array &$report): void
                 $report['failures'][] = $label . ': strict CSP response header is missing or incomplete.';
             }
         }
+    }
+    if ($expectedHttpStatus !== null && !in_array($expectedHttpStatus, $httpStatuses, true)) {
+        $report['failures'][] = $label . ': expected HTTP status ' . $expectedHttpStatus . ' was not observed.';
     }
     $report['checks'][] = ['page' => $label, 'httpStatuses' => $httpStatuses, 'browserErrors' => $problems];
     foreach ($problems as $problem) {
@@ -784,10 +790,10 @@ function runNoJavaScriptFlow(string $base, string $runRoot): array
         $connection->call('Network.enable');
         $connection->call('Log.enable');
         $connection->call('Emulation.setScriptExecutionDisabled', ['value' => true]);
-        $step = static function (string $label) use ($connection, &$report): string {
+        $step = static function (string $label, ?int $expectedHttpStatus = null) use ($connection, &$report): string {
             $connection->waitForEvent('Page.loadEventFired', 20);
             usleep(100_000);
-            checkBrowserEvents($connection->takeEvents(), 'no-JS ' . $label, $report);
+            checkBrowserEvents($connection->takeEvents(), 'no-JS ' . $label, $report, $expectedHttpStatus);
             return nativeBodyText($connection);
         };
         $connection->call('Page.navigate', ['url' => $base . '/__demo/login']);
@@ -801,6 +807,21 @@ function runNoJavaScriptFlow(string $base, string $runRoot): array
         $list = $step('/admin/records');
         domNode($connection, '.gt-datagrid__table');
         check(str_contains($list, 'Boreal Cerâmica') && !str_contains($list, 'Calcedônia'), 'No-JavaScript listing did not show only the tenant-a records.', $report);
+        $readDemoStatus = static function (string $id) use ($runRoot): ?string {
+            $statement = (new PDO('sqlite:' . $runRoot . DIRECTORY_SEPARATOR . 'admin.sqlite'))->prepare('SELECT status FROM demo_records WHERE id = :id');
+            $statement->execute([':id' => $id]);
+            $status = $statement->fetchColumn();
+
+            return is_string($status) ? $status : null;
+        };
+        $statusBeforeRefusal = $readDemoStatus('record-a-3');
+        nativeClick($connection, 'form.gt-datagrid__row-action:has(input[name="gtg_records_action"][value="close"]):has(input[name="gtg_records_record_id"][value="record-a-3"]) button[type="submit"]');
+        $refused = $step('false action', 409);
+        check(str_ends_with(currentUrl($connection), '/admin/records') && str_contains($refused, 'A operação não foi concluída.')
+            && $statusBeforeRefusal === 'closed' && $readDemoStatus('record-a-3') === $statusBeforeRefusal,
+            'No-JavaScript action result false was not displayed as a safe conflict response.', $report);
+        $connection->call('Page.navigate', ['url' => $base . '/admin/records']);
+        $step('/admin/records after false action');
         nativeClick($connection, 'a.gt-admin-record-link[href="/admin/records/record-a-2"]');
         $viewed = $step('grid record link');
         check(str_ends_with(currentUrl($connection), '/admin/records/record-a-2') && str_contains($viewed, 'Boreal Cerâmica'), 'No-JavaScript grid link did not open the record detail.', $report);
@@ -841,7 +862,7 @@ function runNoJavaScriptFlow(string $base, string $runRoot): array
         $gone = $step('deleted record detail');
         check(str_contains($gone, 'Registro não encontrado'), 'The record deleted without JavaScript is still reachable.', $report);
 
-        return ['login' => $loginUrl, 'detail' => $detailUrl, 'afterDelete' => $deletedUrl, 'gridLink' => true, 'invalidForm' => true, 'edited' => true, 'deleted' => true];
+        return ['login' => $loginUrl, 'detail' => $detailUrl, 'afterDelete' => $deletedUrl, 'gridLink' => true, 'invalidForm' => true, 'falseAction409' => true, 'edited' => true, 'deleted' => true];
     } finally {
         try {
             $connection->call('Browser.close', [], 2);

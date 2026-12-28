@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 — 2026-12-28
+
+- Aplica ao Admin os termos source-available combinados de MIT, Commons Clause 1.0 e do adendo GouveaTech de integração comercial e atribuição.
+- Mantém permissão para integração gratuita e para produtos e SaaS comerciais com funcionalidade substancial independente; restringe a venda independente do Admin ou de derivado substancialmente equivalente.
+- Não altera código runtime, API pública, dependências, requisitos ou comportamento.
+- As versões publicadas `0.1.0` e `0.1.1` permanecem sob os termos MIT distribuídos com aquelas versões.
+
 ## 0.1.1 — 2026-12-27
 
 Versão de correção: idioma por grade com o DataGrid 0.1.1 e resultado das ações personalizadas. Código aprovado nas auditorias independentes GT-FRAMEWORK-088 e GT-FRAMEWORK-088B (commit `9a2729d786d39f18bff17012e9279c4d1e51b7a1`).

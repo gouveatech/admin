@@ -4,14 +4,14 @@ name: Stable release
 # Every version is verified on its own; an existing Release is compared with its tag and never replaced.
 on:
   push:
-    tags: ['v0.1.1']
+    tags: ['v0.2.0', 'v0.1.1']
   workflow_dispatch:
     inputs:
       tag:
         description: Existing annotated release tag to publish or verify
         required: true
         type: choice
-        options: [v0.1.1, v0.1.0]
+        options: [v0.2.0, v0.1.1, v0.1.0]
 
 permissions:
   contents: read
@@ -48,6 +48,7 @@ jobs:
           case "$TAG" in
             v0.1.0) approved=18f4b4020e97fe68b0737d8f81b66801e8c3f13d; released=83862388e714a06715fab0723c2203701d36a10e ;;
             v0.1.1) approved=9a2729d786d39f18bff17012e9279c4d1e51b7a1; released='' ;;
+            v0.2.0) approved=9a2729d786d39f18bff17012e9279c4d1e51b7a1; released='' ;;
             *) echo "Unsupported release tag: $TAG"; exit 1 ;;
           esac
           # A fresh ref guarantees the annotated object: checkout may store the tag as a plain commit.
@@ -58,7 +59,22 @@ jobs:
           test -z "$released" || test "$commit" = "$released"
           git merge-base --is-ancestor "$commit" origin/main
           git merge-base --is-ancestor "$approved" "$commit"
-          git diff --exit-code --stat "$approved" "$commit" -- composer.json composer.lock src resources examples tests scripts phpunit.xml.dist phpstan.neon.dist
+          git diff --exit-code --stat "$approved" "$commit" -- composer.lock src resources examples tests scripts phpunit.xml.dist phpstan.neon.dist
+          python3 - "$approved" "$commit" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          approved, commit = sys.argv[1:]
+          def manifest(ref: str) -> dict:
+              return json.loads(subprocess.check_output(["git", "show", f"{ref}:composer.json"], text=True))
+          old = manifest(approved)
+          new = manifest(commit)
+          old_license = old.pop("license", None)
+          new_license = new.pop("license", None)
+          if old_license != "MIT" or new_license != "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)" or old != new:
+              raise SystemExit("Only the approved Composer license expression may differ from the audited package metadata.")
+          PY
           git show "$commit:CHANGELOG.md" | grep -E "^## ${TAG#v} — [0-9]{4}-[0-9]{2}-[0-9]{2}$" > /dev/null
           git show "$commit:docs/RELEASE-NOTES-$TAG.md" > release-notes.md
           test -s release-notes.md

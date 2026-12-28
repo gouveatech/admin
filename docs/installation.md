@@ -2,13 +2,13 @@
 
 ## Estado do pacote
 
-Versão estável atual: `0.1.1`, publicada no Packagist.
+Versão estável atual: `0.2.0`, publicada no Packagist.
 
 ```text
-composer require gouveatech/admin:^0.1.1
+composer require gouveatech/admin:^0.2.0
 ```
 
-Requisitos: PHP `>=8.1 <8.6`, pacotes de runtime de `composer.json`, extensão PDO apenas para o exemplo SQLite e Composer 2 para instalar dependências.
+Requisitos: PHP `>=8.1 <8.6`, pacotes de runtime de `composer.json`, extensão PDO apenas para o exemplo SQLite e Composer 2 para instalar dependências. A versão `0.2.0` altera os termos de licença, sem alterar contratos, código runtime ou dependências; versões anteriores mantêm os termos distribuídos com suas tags.
 
 ## Registrar no router
 

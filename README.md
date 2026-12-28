@@ -1,6 +1,6 @@
 # GouveaTech Admin
 
-Painéis administrativos renderizados no servidor, com recursos CRUD declarativos para aplicações PHP do GouveaTech Framework. Versão estável atual: `0.1.1`, distribuída pelo Packagist como `gouveatech/admin`.
+Painéis administrativos renderizados no servidor, com recursos CRUD declarativos para aplicações PHP do GouveaTech Framework. Versão estável atual: `0.2.0`, distribuída pelo Packagist como `gouveatech/admin`.
 
 ## Recursos
 
@@ -21,12 +21,16 @@ Painéis administrativos renderizados no servidor, com recursos CRUD declarativo
 PHP `>=8.1 <8.6`. Os pacotes de runtime estão declarados em [composer.json](composer.json). Admin não adiciona Laravel, Node.js, React, Vue ou Tailwind.
 
 ```text
-composer require gouveatech/admin:^0.1.1
+composer require gouveatech/admin:^0.2.0
 ```
 
 Quem atualiza da `0.1.0` deve ler as [alterações de comportamento](docs/RELEASE-NOTES-v0.1.1.md): ações cujo handler retorna `false` passam a responder 409, e `InvalidArgumentException` lançada pelo handler passa de 400 para 500.
 
 As instruções de integração e a lista exata de responsabilidades estão em [instalação](docs/installation.md), [Resource](docs/resource.md) e [autorização](docs/authorization.md).
+
+## Licença
+
+O Admin `0.2.0` é source-available sob os termos combinados da licença MIT, Commons Clause 1.0 e do adendo GouveaTech de integração comercial e atribuição. O uso, modificação e integração são gratuitos; produtos comerciais e SaaS com funcionalidade substancial independente são permitidos. A venda independente do Admin ou de um derivado substancialmente equivalente continua restrita, e os avisos de autoria e licença devem ser preservados. As versões publicadas `0.1.0` e `0.1.1` mantêm os termos MIT distribuídos com aquelas versões. Consulte [LICENSE](LICENSE).
 
 ## Demo sintético
 

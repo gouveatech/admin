@@ -2,7 +2,7 @@
   "name": "gouveatech/admin",
   "description": "Server-rendered administrative panels and declarative CRUD for the GouveaTech PHP Framework.",
   "type": "library",
-  "license": "MIT",
+  "license": "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)",
   "keywords": ["admin", "crud", "php", "server-rendered", "multitenant", "authorization"],
   "homepage": "https://github.com/gouveatech/admin",
   "authors": [

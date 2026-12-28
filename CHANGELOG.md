@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 — 2026-12-28
+
+- Composer requirements now accept the source-available releases of the GouveaTech libraries: `gouveatech/authorization` ^0.1.0 || ^0.2.1, `gouveatech/dashboards` ^0.1.0 || ^0.2.0, `gouveatech/datagrid` ^0.1.1 || ^0.2.0, `gouveatech/design-system` ^0.1.0 || ^0.2.0, `gouveatech/form-builder` ^0.1.1 || ^0.2.0, `gouveatech/security` ^0.1.0 || ^0.2.0, `gouveatech/ui` ^0.1.1 || ^0.2.0.
+  Without this, this package could not be installed together with their newer versions.
+- `LICENSE` now names this release among the versions it applies to. The license terms are unchanged.
+- PHP code, APIs and behavior are unchanged.
+
 ## 0.2.0 — 2026-12-28
 
 - Aplica ao Admin os termos source-available combinados de MIT, Commons Clause 1.0 e do adendo GouveaTech de integração comercial e atribuição.

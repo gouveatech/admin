@@ -72,13 +72,13 @@ try {
         }
     }
     $dataGrid = $lockedPackages['gouveatech/datagrid'] ?? null;
-    $publishedDataGridReference = 'a0c00ea7a14210ca157b71f8dff27c4309f7a483';
-    if (($installed['gouveatech/datagrid'] ?? null) !== 'v0.1.1'
+    $publishedDataGridReference = '0e7cf45742df40d461205d9d024b85f7f3e8649c';
+    if (($installed['gouveatech/datagrid'] ?? null) !== 'v0.2.0'
         || !is_array($dataGrid)
         || ($dataGrid['source']['reference'] ?? null) !== $publishedDataGridReference
         || ($dataGrid['dist']['reference'] ?? null) !== $publishedDataGridReference
     ) {
-        throw new RuntimeException('The clean consumer did not resolve DataGrid 0.1.1 from the approved public source and dist reference.');
+        throw new RuntimeException('The clean consumer did not resolve DataGrid 0.2.0 from the approved public source and dist reference.');
     }
     $default = run([PHP_BINARY, 'consumer.php'], $app);
     composer(['dump-autoload', '--classmap-authoritative', '--no-interaction'], $app);
